@@ -22,6 +22,15 @@ build:
     - sudo apt update
     - rosdep update
     - error=0
+    # if dependencies.repos exists, import them and add them to the ignore list
+    - |
+      if [ -f dependencies.repos ]; then
+        mkdir -p ci_src
+        vcs import ci_src < dependencies.repos --recursive
+        IGNORE_TEST_PACKAGES="$IGNORE_TEST_PACKAGES $(colcon list -n --base-paths ./ci_src)"
+        echo $IGNORE_TEST_PACKAGES
+        # exit 1
+      fi
     # fix paths for rosdep, as it needs a path instead of a package name
     - ROSDEP_IGNORE=$(colcon list --paths-only --packages-select $IGNORE_PACKAGES)
     - rosdep install --from-paths ./ --ignore-src -r -y -t build -t buildtool -t test -i $ROSDEP_IGNORE
