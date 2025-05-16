@@ -20,8 +20,29 @@ SimpleArm()
       10s, std::bind(&SimpleArm::timer_callback, this));
   }
 
+  double shoulder_pan;
+  double shoulder_lift;
+  double elbow_lift;
+  double wrist_lift;
+
+  bool manual = true;
+
 private:
   void timer_callback()
+  {
+    if (manual)
+    {
+      shoulder_pan = 0.0;
+      shoulder_lift = 0.0;
+      elbow_lift = -1.56;
+      wrist_lift = 0.0;
+    }
+
+    this->arm_movement(shoulder_pan, shoulder_lift, elbow_lift, wrist_lift);
+
+  }
+
+  void arm_movement(double shoulder_p, double shoulder_l, double elbow_l, double wrist_l)
   {
     trajectory_msgs::msg::JointTrajectory joint_trajectory_msg;
     trajectory_msgs::msg::JointTrajectoryPoint point;
@@ -30,7 +51,7 @@ private:
         "shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_joint"
     };
 
-    point.positions = {0.0, 0.2, 0.2, -0.2};
+    point.positions = {shoulder_p, shoulder_l, elbow_l, wrist_l};
     point.time_from_start.sec = 5;
 
     joint_trajectory_msg.points.push_back(point);
