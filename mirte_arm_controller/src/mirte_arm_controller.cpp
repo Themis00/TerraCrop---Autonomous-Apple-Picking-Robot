@@ -1,4 +1,16 @@
 #include "mirte_arm_controller.hpp"
+#include <csignal>
+#include <atomic>
+#include <thread>
+#include <chrono>
+
+// Flag to handle shutdown requests
+std::atomic<bool> g_shutdown_requested(false);
+
+// Signal handler for Ctrl+C (SIGINT)
+void signal_handler(int signum) {
+    g_shutdown_requested.store(true);  // Set the flag when Ctrl+C is pressed
+}
 
 MirteArmController::MirteArmController()
     : Node("mirte_arm_controller")
@@ -35,10 +47,13 @@ void MirteArmController::send_gripper_goal(bool close)
 
     RCLCPP_INFO(this->get_logger(), "Goal accepted, awaiting result...");
 
-    // Get the result of the action
+    // Get the result of the action with a timeout (e.g., 10 seconds)
     auto result_future = gripper_client_->async_get_result(goal_handle);
+    if (result_future.wait_for(std::chrono::seconds(10)) == std::future_status::timeout) {
+        RCLCPP_ERROR(this->get_logger(), "Timed out waiting for result");
+        return;
+    }
 
-    // Wait for the result and check its validity
     if (result_future.valid()) {
         auto result = result_future.get();
         if (result.result) {
@@ -77,8 +92,10 @@ void MirteArmController::publish_joint_trajectory()
 
 int main(int argc, char **argv)
 {
+    // Register signal handler for SIGINT (Ctrl+C)
+    signal(SIGINT, signal_handler);
+
     rclcpp::init(argc, argv);
-    // Create an instance of the controller and spin it
     auto controller = std::make_shared<MirteArmController>();
 
     // Example of sending a gripper goal to close the gripper (position 0.1)
@@ -90,10 +107,15 @@ int main(int argc, char **argv)
     // Publish the joint trajectory
     controller->publish_joint_trajectory();
 
-    rclcpp::spin_some(controller);
+    // Manual loop to spin and check for shutdown request
+    while (rclcpp::ok() && !g_shutdown_requested.load()) {
+        rclcpp::spin_some(controller);
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));  // Sleep for 100ms
+    }
 
-    rclcpp::sleep_for(std::chrono::seconds(5)); // Adjust as needed
-
+    // Once the shutdown signal is set, call shutdown
+    RCLCPP_INFO(controller->get_logger(), "Shutdown requested, exiting.");
     rclcpp::shutdown();
+
     return 0;
 }
