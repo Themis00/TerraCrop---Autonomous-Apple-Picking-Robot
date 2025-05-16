@@ -17,3 +17,9 @@ ros2 action send_goal /mirte_master_gripper_controller/gripper_cmd control_msgs/
 ```
 
 Where position 0.1 and -0.1 correspond to respectively closing and opening the gripper.
+
+To run the package, use:
+
+```bash
+ros2 run mirte_arm_controller mirte_arm_controller --ros-args --log-level DEBUG
+```
