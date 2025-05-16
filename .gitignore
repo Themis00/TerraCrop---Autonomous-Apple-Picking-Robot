@@ -1,8 +1,5 @@
 # 1. Ignore absolutely everything
-*
-
-# 2. But do track your .gitignore itself
-!.gitignore
+mirte_navigation/*
 
 # 4. Finally, un-ignore the file you actually want
 !mirte_navigation/params/mirte_nav2_params.yaml
