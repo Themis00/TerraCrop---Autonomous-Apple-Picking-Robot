@@ -31,6 +31,10 @@ if(BUILD_TESTING)
   ament_lint_auto_find_test_dependencies()
 endif()
 
+target_include_directories(simple_arm_node PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+)
+
 install(TARGETS
   simple_arm_node
   DESTINATION lib/${PROJECT_NAME}
