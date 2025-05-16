@@ -29,7 +29,12 @@ def generate_launch_description():
         PythonLaunchDescriptionSource(PathJoinSubstitution([
             FindPackageShare("nav2_bringup"), "launch", "localization_launch.py"
         ])),
-        launch_arguments={'map': map_file}.items()
+        launch_arguments={
+            'map': map_file,
+            "use_respawn": "true",
+            "params_file": params_file,
+            "use_sim_time": "false",
+            }.items() #added respawn = True
     )
 
     # Navigation launch
@@ -38,8 +43,9 @@ def generate_launch_description():
             FindPackageShare("nav2_bringup"), "launch", "navigation_launch.py"
         ])),
         launch_arguments={
-            "map": map_file,
-            "params_file": params_file
+            "params_file": params_file,
+            "use_respawn": "true", # added respawn
+            "use_sim_time": "false"
         }.items()
     )
 
@@ -78,7 +84,7 @@ def generate_launch_description():
     ),
     ])
     initial_pose_node = TimerAction(
-        period=1.0,  # Delay in seconds before starting the initial pose node
+        period=30.0,  # Delay in seconds before starting the initial pose node
         actions=[
             Node(
                 package='mirte_navigation',
