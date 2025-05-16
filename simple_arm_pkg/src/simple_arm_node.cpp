@@ -7,6 +7,7 @@ SimpleArm::SimpleArm()
     
     timer_ = create_wall_timer(
       std::chrono::seconds(10), std::bind(&SimpleArm::timer_callback, this));
+
 }
 
 void SimpleArm::timer_callback()
@@ -15,7 +16,7 @@ void SimpleArm::timer_callback()
     {
         shoulder_pan = 0.0;
         shoulder_lift = 0.0;
-        elbow_lift = -1.56;
+        elbow_lift = std::fabs(elbow_lift)-1.56;
         wrist_lift = 0.0;
     }
 
