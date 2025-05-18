@@ -1,0 +1,30 @@
+{
+  "configurations": [
+    {
+      "browse": {
+        "databaseFilename": "${default}",
+        "limitSymbolsToIncludedHeaders": false
+      },
+      "includePath": [
+        "/home/nsoh/Documents/mdp_ws/group17/install/mirte_master_arm_control/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/install/mirte_control/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/install/mirte_base_control/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/install/mirte_msgs/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/install/gazebo_version_helpers/include/**",
+        "/opt/ros/humble/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/src/gazebo_grasp_fix/gazebo_grasp_plugin/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/src/gazebo_grasp_fix/gazebo_version_helpers/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/src/mirte_arm_controller/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/src/simple_arm_pkg/include/**",
+        "/home/nsoh/Documents/mdp_ws/group17/src/simple_gripper_pkg/include/**",
+        "/usr/include/**"
+      ],
+      "name": "ROS",
+      "intelliSenseMode": "gcc-x64",
+      "compilerPath": "/usr/bin/gcc",
+      "cStandard": "gnu11",
+      "cppStandard": "c++14"
+    }
+  ],
+  "version": 4
+}
