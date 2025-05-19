@@ -83,20 +83,21 @@ def generate_launch_description():
         output="screen",
     ),
     ])
-    initial_pose_node = TimerAction(
-        period=30.0,  # Delay in seconds before starting the initial pose node
-        actions=[
-            Node(
-                package='mirte_navigation',
-                executable='set_initial_pose',
-                name='set_initial_pose',
-                output='screen'
-            )
-        ]
-    )
+
+    # initial_pose_node = TimerAction(
+    #     period=30.0,  # Delay in seconds before starting the initial pose node
+    #     actions=[
+    #         Node(
+    #             package='mirte_navigation',
+    #             executable='set_initial_pose',
+    #             name='set_initial_pose',
+    #             output='screen'
+    #         )
+    #     ]
+    # )
     return LaunchDescription([
         localization_launch,
-        initial_pose_node,
+        # initial_pose_node,
         navigation_launch,
         rviz_command,
         relay_topic_cmd,
