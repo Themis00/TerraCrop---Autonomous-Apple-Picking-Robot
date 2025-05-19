@@ -16,6 +16,7 @@ find_package(std_msgs REQUIRED)
 find_package(orocos_kdl_vendor REQUIRED)
 find_package(kdl_parser REQUIRED)
 
+include_directories(include)
 
 add_executable(ik_solver src/ik_solver.cpp)
 
