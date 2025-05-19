@@ -79,7 +79,7 @@ private:
   {
     double shoulder_pan_angle, shoulder_lift_angle, elbow_angle, wrist_angle;
     getJointAngles(0.6, 0.3, 0.4, shoulder_pan_angle, shoulder_lift_angle, elbow_angle, wrist_angle);
-    RCLCPP_INFO(this->get_logger(), "shoulder pan, lift, elbow and wrist joint angles: %.1f, %.1f, %.1f, %.1f °",
+    RCLCPP_INFO(this->get_logger(), "SOLVED: shoulder pan, lift, elbow and wrist joint angles: %.1f, %.1f, %.1f, %.1f °",
            shoulder_pan_angle*180/M_PI, shoulder_lift_angle*180/M_PI, elbow_angle*180/M_PI, wrist_angle*180/M_PI);
   }
 
