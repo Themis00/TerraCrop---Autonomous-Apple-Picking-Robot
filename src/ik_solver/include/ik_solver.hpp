@@ -11,6 +11,7 @@
 #include "kdl/jntarray.hpp"
 #include "kdl/chainiksolverpos_lma.hpp"
 #include "kdl_parser/kdl_parser.hpp"
+#include <ament_index_cpp/get_package_share_directory.hpp> 
 
 class IkSolver : public rclcpp::Node
 {
