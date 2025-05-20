@@ -30,7 +30,7 @@ class InitialPosePublisher(Node):
             0.0, 0.0, 0.0, 0.0, 0.0685, 0.0,
             0.0, 0.0, 0.0, 0.0, 0.0, 0.0685
         ]
-        for _ in range(5):
+        for _ in range(15):
             self.publisher_.publish(msg)
             self.get_logger().info("Published initial pose")
             time.sleep(1.0)
@@ -38,7 +38,7 @@ class InitialPosePublisher(Node):
 def main(args=None):
     rclpy.init(args=args)
     node = InitialPosePublisher()
-    rclpy.spin_once(node, timeout_sec=6.0)
+    rclpy.spin_once(node, timeout_sec=30.0)
     node.destroy_node()
     rclpy.shutdown()
 

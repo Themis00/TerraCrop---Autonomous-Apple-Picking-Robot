@@ -83,8 +83,9 @@ def generate_launch_description():
         output="screen",
     ),
     ])
+
     initial_pose_node = TimerAction(
-        period=30.0,  # Delay in seconds before starting the initial pose node
+        period=2.0,  # Delay in seconds before starting the initial pose node
         actions=[
             Node(
                 package='mirte_navigation',
