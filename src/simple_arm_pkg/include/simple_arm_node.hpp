@@ -7,6 +7,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "trajectory_msgs/msg/joint_trajectory.hpp"
+#include <cmath>
 
 class SimpleArm : public rclcpp::Node
 {
@@ -15,7 +16,7 @@ public:
 
     double shoulder_pan;
     double shoulder_lift;
-    double elbow_lift;
+    double elbow_lift = 0.0;
     double wrist_lift;
 
     bool manual = true;
