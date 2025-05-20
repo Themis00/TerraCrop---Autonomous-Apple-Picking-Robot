@@ -5,9 +5,25 @@ SimpleArm::SimpleArm()
 {
     pub_ = create_publisher<trajectory_msgs::msg::JointTrajectory>("/mirte_master_arm_controller/joint_trajectory", 10);
     
-    timer_ = create_wall_timer(
-      std::chrono::seconds(10), std::bind(&SimpleArm::timer_callback, this));
+    joint_state_sub_ = create_subscription<std_msgs::msg::Float64MultiArray>(
+      "goal_arm_joint_states", 10,
+      std::bind(&SimpleArm::joint_state_callback, this, std::placeholders::_1));
 
+    //timer_ = create_wall_timer(
+    //  std::chrono::seconds(10), std::bind(&SimpleArm::timer_callback, this));
+
+}
+
+void SimpleArm::joint_state_callback(const std_msgs::msg::Float64MultiArray::SharedPtr msg)
+{
+    // Assuming the message contains joint angles in radians
+    double shoulder_pan = msg->data[0];
+    double shoulder_lift = msg->data[1];
+    double elbow_lift = msg->data[2];
+    double wrist_lift = msg->data[3];
+
+    // Call arm movement based on received joint angles
+    this->arm_movement(shoulder_pan, shoulder_lift, elbow_lift, wrist_lift);
 }
 
 void SimpleArm::timer_callback()

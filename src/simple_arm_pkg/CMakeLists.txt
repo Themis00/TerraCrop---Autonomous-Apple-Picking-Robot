@@ -9,6 +9,8 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(trajectory_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
+
 # uncomment the following section in order to fill in
 # further dependencies manually.
 # find_package(<dependency> REQUIRED)
@@ -17,6 +19,7 @@ add_executable(simple_arm_node src/simple_arm_node.cpp)
 ament_target_dependencies(simple_arm_node
   rclcpp
   trajectory_msgs
+  std_msgs
 )
 
 if(BUILD_TESTING)
