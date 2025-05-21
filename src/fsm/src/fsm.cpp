@@ -25,8 +25,12 @@ struct TreePose {
 class FSM : public rclcpp::Node
 {
 public:
+  //Navigation
   using NavigateToPose = nav2_msgs::action::NavigateToPose;
   using GoalHandle = rclcpp_action::ClientGoalHandle<NavigateToPose>;
+  //Arm Manipulation
+  using MoveArm = fsm::action::MoveArm;
+  using ArmGoalHandle = rclcpp_action::ClientGoalHandle<MoveArm>;
 
   enum class State {
     INIT,
@@ -40,7 +44,7 @@ public:
     RETURN_APPLE
   };
 
-  FSM() : Node("fsm_node"), state_(State::INIT)
+  FSM() : Node("fsm_node"), state_(State::ARM_MANIPULATION)
   {
     std::vector<double> default_vec;
 
@@ -48,7 +52,8 @@ public:
     this->declare_parameter("tree_pose2", rclcpp::ParameterValue(default_vec));
     this->declare_parameter("tree_pose3", rclcpp::ParameterValue(default_vec));
 
-    client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose");
+    client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose"); //Client for base navigation
+    arm_client_ = rclcpp_action::create_client<MoveArm>(this, "move_arm");            //Client for arm manipulation
 
     timer_ = this->create_wall_timer(1s, std::bind(&FSM::loop, this));
 
@@ -75,11 +80,13 @@ private:
   std::vector<TreePose> tree_poses_;
   bool start_received_ = false; //Trigger to start the process
   bool waiting_on_nav_ = false;
+  bool waiting_on_arm_ = false;
 
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_;
-  rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
+  rclcpp_action::Client<MoveArm>::SharedPtr arm_client_; //Arm Manipulation
+  rclcpp_action::Client<NavigateToPose>::SharedPtr client_; //Base Navigation
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_; //For start signal
   rclcpp::TimerBase::SharedPtr timer_;
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_;
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_; //For debug messages
 
   void loop()
   {
@@ -111,6 +118,7 @@ private:
         break;
 
         case State::NAVIGATING:
+          publish_debug("State: NAVIGATING");
           if (!waiting_on_nav_) {
             if (current_tree_index_ < tree_poses_.size()) {
               const auto & tree = tree_poses_[current_tree_index_];
@@ -132,31 +140,33 @@ private:
           break;
 
       case State::SCAN_TREE:
-        publish_debug("Scanning tree...");
+        publish_debug("State: SCAN_TREE");
         // TODO: Add scan logic here
         state_ = State::FINE_NAVIGATION;
         break;
 
       case State::FINE_NAVIGATION:
-        publish_debug("Fine navigation near tree...");
+        publish_debug("State: FINE_NAVIGATION");
         // TODO: Replace with actual fine-tune movement
         state_ = State::ARM_MANIPULATION;
         break;
 
       case State::ARM_MANIPULATION:
-        publish_debug("Positioning arm...");
-        // TODO: Add MoveIt! or custom arm control
-        state_ = State::GRASP_APPLE;
+        publish_debug("State: ARM_MANIPULATION");
+        if (!waiting_on_arm_) {
+          // Example coordinates — get real coors from SCAN_TREE
+          send_arm_goal(0.3, 0.0, 1.0);
+        }
         break;
 
       case State::GRASP_APPLE:
-        publish_debug("Grasping apple...");
+        publish_debug("State: GRASP_APPLE");
         // TODO: Trigger gripper action
         state_ = State::RETURN_APPLE;
         break;
 
       case State::RETURN_APPLE:
-        publish_debug("Returning apple to drop zone...");
+        publish_debug("State: RETURN_APPLE");
         // TODO: Replace with drop-off navigation goal
         ++current_tree_index_;
         state_ = State::NAVIGATING;
@@ -228,6 +238,42 @@ private:
       }
     }
   }
+
+  void send_arm_goal(double x, double y, double z)
+  {
+    if (!arm_client_->wait_for_action_server(2s)) {
+      publish_debug("Arm action server not available.");
+      state_ = State::REST;
+      return;
+    }
+
+    auto goal_msg = MoveArm::Goal();
+    goal_msg.x = x;
+    goal_msg.y = y;
+    goal_msg.z = z;
+
+    auto options = rclcpp_action::Client<MoveArm>::SendGoalOptions();
+
+    options.feedback_callback = [this](ArmGoalHandle::SharedPtr,
+                                      const std::shared_ptr<const MoveArm::Feedback> feedback) {
+      publish_debug("Arm feedback: " + feedback->status);
+    };
+
+    options.result_callback = [this](const ArmGoalHandle::WrappedResult & result) {
+      if (result.code == rclcpp_action::ResultCode::SUCCEEDED && result.result->success) {
+        publish_debug("Arm movement succeeded: " + result.result->message);
+        state_ = State::GRASP_APPLE;
+      } else {
+        publish_debug("Arm movement failed: " + result.result->message);
+        state_ = State::REST;
+      }
+      waiting_on_arm_ = false;
+    };
+
+    arm_client_->async_send_goal(goal_msg, options);
+    waiting_on_arm_ = true;
+  }
+
 };
 
 int main(int argc, char **argv) {
@@ -236,3 +282,21 @@ int main(int argc, char **argv) {
   rclcpp::shutdown();
   return 0;
 }
+            if (current_tree_index_ < tree_poses_.size()) {
+              const auto & tree = tree_poses_[current_tree_index_];
+              publish_debug("Navigating to scan " + tree.name);
+
+              const double offset = 1.0;
+              double goal_x = tree.x - offset * std::cos(tree.yaw);
+              double goal_y = tree.y - offset * std::sin(tree.yaw);
+              double goal_yaw = tree.yaw + M_PI;
+              if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
+
+              send_goal(goal_x, goal_y, goal_yaw);
+              waiting_on_nav_ = true;
+            } else {
+              publish_debug("All trees processed. Going to REST.");
+              state_ = State::REST;
+            }
+          }
+          break;
