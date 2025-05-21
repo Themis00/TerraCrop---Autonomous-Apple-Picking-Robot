@@ -11,6 +11,8 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "std_msgs/msg/string.hpp"
 
+#include "fsm/action/move_arm.hpp" 
+
 using namespace std::chrono_literals;
 
 struct TreePose {
@@ -38,11 +40,13 @@ public:
     RETURN_APPLE
   };
 
-  FSM() : Node("nav2_goal_fsm"), state_(State::INIT)
+  FSM() : Node("fsm_node"), state_(State::INIT)
   {
-    this->declare_parameter<std::vector<double>>("tree_pose1", {1.0, 2.0, 1.57});
-    this->declare_parameter<std::vector<double>>("tree_pose2", {-3.5, 0.0, 0.0});
-    this->declare_parameter<std::vector<double>>("tree_pose3", {4.2, -1.3, -1.57});
+    std::vector<double> default_vec;
+
+    this->declare_parameter("tree_pose1", rclcpp::ParameterValue(default_vec));
+    this->declare_parameter("tree_pose2", rclcpp::ParameterValue(default_vec));
+    this->declare_parameter("tree_pose3", rclcpp::ParameterValue(default_vec));
 
     client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose");
 
@@ -70,6 +74,7 @@ private:
   size_t current_tree_index_ = 0;
   std::vector<TreePose> tree_poses_;
   bool start_received_ = false; //Trigger to start the process
+  bool waiting_on_nav_ = false;
 
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_;
   rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
@@ -89,7 +94,7 @@ private:
         publish_debug("State: CONNECTING");
         if (client_->wait_for_action_server(2s)) {
           publish_debug("Connected to navigation server.");
-          state_ = State::NAVIGATING;
+          state_ = State::REST;
         } else if (++retry_count_ >= max_retries_) {
           publish_debug("Failed to connect. Moving to REST.");
           state_ = State::REST;
@@ -105,26 +110,26 @@ private:
           }
         break;
 
-      case State::NAVIGATING:
-        if (current_tree_index_ < tree_poses_.size()) {
-          const auto & tree = tree_poses_[current_tree_index_];
-          publish_debug("Navigating to scan " + tree.name);
+        case State::NAVIGATING:
+          if (!waiting_on_nav_) {
+            if (current_tree_index_ < tree_poses_.size()) {
+              const auto & tree = tree_poses_[current_tree_index_];
+              publish_debug("Navigating to scan " + tree.name);
 
-          const double offset = 1.0;  // 1 meter offset
-          double goal_x = tree.x - offset * std::cos(tree.yaw);
-          double goal_y = tree.y - offset * std::sin(tree.yaw);
-          double goal_yaw = tree.yaw + M_PI;
+              const double offset = 1.0;
+              double goal_x = tree.x - offset * std::cos(tree.yaw);
+              double goal_y = tree.y - offset * std::sin(tree.yaw);
+              double goal_yaw = tree.yaw + M_PI;
+              if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
 
-          // Normalize yaw to [-pi, pi]
-          if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
-
-          send_goal(goal_x, goal_y, goal_yaw);
-          state_ = State::SCAN_TREE;
-        } else {
-          publish_debug("All trees processed. Going to REST.");
-          state_ = State::REST;
-        }
-        break;
+              send_goal(goal_x, goal_y, goal_yaw);
+              waiting_on_nav_ = true;
+            } else {
+              publish_debug("All trees processed. Going to REST.");
+              state_ = State::REST;
+            }
+          }
+          break;
 
       case State::SCAN_TREE:
         publish_debug("Scanning tree...");
@@ -174,16 +179,27 @@ private:
     goal_msg.pose.pose.orientation = tf2::toMsg(q);
 
     auto options = rclcpp_action::Client<NavigateToPose>::SendGoalOptions();
+
     options.feedback_callback = [this](GoalHandle::SharedPtr,
-                                    const std::shared_ptr<const NavigateToPose::Feedback> feedback) {
-    publish_debug("Feedback: Distance remaining = " + std::to_string(feedback->distance_remaining));
+                                      const std::shared_ptr<const NavigateToPose::Feedback> feedback) {
+      publish_debug("Feedback: Distance remaining = " + std::to_string(feedback->distance_remaining));
     };
+
     options.result_callback = [this](const GoalHandle::WrappedResult & result) {
-    publish_debug("Goal result code: " + std::to_string(static_cast<int>(result.code)));
+      publish_debug("Goal result code: " + std::to_string(static_cast<int>(result.code)));
+      if (result.code == rclcpp_action::ResultCode::SUCCEEDED) {
+        publish_debug("Goal reached successfully.");
+        state_ = State::SCAN_TREE;
+      } else {
+        publish_debug("Goal failed. Going to REST.");
+        state_ = State::REST;
+      }
+      waiting_on_nav_ = false;
     };
 
     client_->async_send_goal(goal_msg, options);
   }
+
 
   void publish_debug(const std::string & msg)
   {
