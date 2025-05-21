@@ -282,21 +282,3 @@ int main(int argc, char **argv) {
   rclcpp::shutdown();
   return 0;
 }
-            if (current_tree_index_ < tree_poses_.size()) {
-              const auto & tree = tree_poses_[current_tree_index_];
-              publish_debug("Navigating to scan " + tree.name);
-
-              const double offset = 1.0;
-              double goal_x = tree.x - offset * std::cos(tree.yaw);
-              double goal_y = tree.y - offset * std::sin(tree.yaw);
-              double goal_yaw = tree.yaw + M_PI;
-              if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
-
-              send_goal(goal_x, goal_y, goal_yaw);
-              waiting_on_nav_ = true;
-            } else {
-              publish_debug("All trees processed. Going to REST.");
-              state_ = State::REST;
-            }
-          }
-          break;
