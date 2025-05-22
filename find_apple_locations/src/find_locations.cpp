@@ -6,14 +6,18 @@
 #include <cv_bridge/cv_bridge.h>
 #include <opencv2/opencv.hpp>
 #include <mutex>
+#include <image_transport/image_transport.hpp>
+#include <image_transport/subscriber.hpp>
+#include <sensor_msgs/msg/region_of_interest.hpp>
 
 class ManageLocation : public rclcpp::Node
 {
 private:
-    rclcpp::Subscription<std_msgs::msg::Int32MultiArray>::SharedPtr pixel_sub_;
-    rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr depth_sub_;
+    image_transport::Subscriber depth_sub_;
+    std::shared_ptr<image_transport::ImageTransport> it_;
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_sub_;
     rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr point_pub_;
+    rclcpp::Subscription<sensor_msgs::msg::RegionOfInterest>::SharedPtr bbox_sub_;
 
     cv::Mat depth_image_;
     bool got_depth_ = false;
@@ -30,29 +34,30 @@ private:
 public:
     ManageLocation() : Node("apple_locations_node")
     {
-        pixel_sub_ = this->create_subscription<std_msgs::msg::Int32MultiArray>(
-            "/location_2D", 10, std::bind(&ManageLocation::pixelCallback, this, std::placeholders::_1));
-
-        depth_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
-            "/camera/depth/image_raw", 10, std::bind(&ManageLocation::depthCallback, this, std::placeholders::_1));
-
         camera_info_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
             "/camera/depth/camera_info", 10, std::bind(&ManageLocation::cameraInfoCallback, this, std::placeholders::_1));
 
         point_pub_ = this->create_publisher<std_msgs::msg::Float32MultiArray>("/point_3D", 10);
+
+        bbox_sub_ = this->create_subscription<sensor_msgs::msg::RegionOfInterest>(
+            "/apple_detection/bbox_coords", 10,
+            std::bind(&ManageLocation::bboxCallback, this, std::placeholders::_1));
+
+        RCLCPP_INFO(this->get_logger(), "Subscribed to /apple_detection/bbox_coords");
+
     }
 
-    void pixelCallback(const std_msgs::msg::Int32MultiArray::SharedPtr msg)
+    void init()
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        if (msg->data.size() >= 2)
-        {
-            pixel_u_ = msg->data[0];
-            pixel_v_ = msg->data[1];
-            got_pixel_ = true;
-        }
-        compute3DPointIfReady();
+        it_ = std::make_shared<image_transport::ImageTransport>(shared_from_this());
+
+
+        depth_sub_ = it_->subscribe(
+            "/camera/depth/image_raw",
+            10,
+            std::bind(&ManageLocation::depthCallback, this, std::placeholders::_1));
     }
+
 
     void cameraInfoCallback(const sensor_msgs::msg::CameraInfo::SharedPtr msg)
     {
@@ -62,9 +67,10 @@ public:
         cx_ = msg->k[2];
         cy_ = msg->k[5];
         got_camera_info_ = true;
+        RCLCPP_INFO(this->get_logger(), "Camera info received");
     }
 
-    void depthCallback(const sensor_msgs::msg::Image::SharedPtr msg)
+    void depthCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg)
     {
         std::lock_guard<std::mutex> lock(mutex_);
 
@@ -73,7 +79,7 @@ public:
             cv_bridge::CvImageConstPtr cv_ptr = cv_bridge::toCvShare(msg);
             if (cv_ptr->image.type() == CV_16UC1)
             {
-                cv_ptr->image.convertTo(depth_image_, CV_32FC1, 1.0 / 1000.0);
+                cv_ptr->image.convertTo(depth_image_, CV_32FC1, 1.0 / 1000.0); // mm to meters
             }
             else if (cv_ptr->image.type() == CV_32FC1)
             {
@@ -81,17 +87,19 @@ public:
             }
             else
             {
-                RCLCPP_WARN(rclcpp::get_logger("ManageLocation"), "Unexpected depth image type: %d", cv_ptr->image.type());
+                RCLCPP_WARN(this->get_logger(), "Unexpected image type: %d", cv_ptr->image.type());
+                return;
             }
+
             got_depth_ = true;
+            compute3DPointIfReady();
         }
         catch (cv_bridge::Exception& e)
         {
-            RCLCPP_ERROR(rclcpp::get_logger("ManageLocation"), "cv_bridge exception: %s", e.what());
+            RCLCPP_ERROR(this->get_logger(), "cv_bridge exception: %s", e.what());
         }
-
-        compute3DPointIfReady();
     }
+
 
 
     void compute3DPointIfReady()
@@ -122,12 +130,30 @@ public:
 
         RCLCPP_INFO(this->get_logger(), "3D point: [%.3f, %.3f, %.3f]", X, Y, Z);
     }
+
+    void bboxCallback(const sensor_msgs::msg::RegionOfInterest::SharedPtr msg)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+
+        //RCLCPP_INFO(this->get_logger(), "bboxCallback triggered: x=%d, y=%d, w=%d, h=%d",
+        //        msg->x_offset, msg->y_offset, msg->width, msg->height);
+
+        pixel_u_ = msg->x_offset + msg->width / 2;
+        pixel_v_ = msg->y_offset + msg->height / 2;
+
+        got_pixel_ = true;
+
+        compute3DPointIfReady();
+    }
+
 };
 
 int main(int argc, char** argv)
 {
     rclcpp::init(argc, argv);
-    rclcpp::spin(std::make_shared<ManageLocation>());
+    auto node = std::make_shared<ManageLocation>();
+    node->init();
+    rclcpp::spin(node);
     rclcpp::shutdown();
     return 0;
 }
