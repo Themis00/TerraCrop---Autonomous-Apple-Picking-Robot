@@ -32,24 +32,13 @@ public:
             std::bind(&MoveArmServer::handle_accepted, this, _1)
         );
 
-        // Create action client for FollowJointTrajectory
-        arm_action_client_ = rclcpp_action::create_client<control_msgs::action::FollowJointTrajectory>(
-            this,
-            "/mirte_master_arm_controller/follow_joint_trajectory"
-        );
+        joint_trajectory_pub_ = create_publisher<trajectory_msgs::msg::JointTrajectory>("/mirte_master_arm_controller/joint_trajectory", 10);
 
-        if (!arm_action_client_->wait_for_action_server(std::chrono::seconds(10))) {
-            RCLCPP_ERROR(this->get_logger(), "Action server '/mirte_master_arm_controller/follow_joint_trajectory' is not available.");
-        } else {
-            RCLCPP_INFO(this->get_logger(), "Action server '/mirte_master_arm_controller/follow_joint_trajectory' is ready.");
-        }
-
-        RCLCPP_INFO(this->get_logger(), "MoveArm Action Server Ready.");
     }
 
 private:
     rclcpp_action::Server<MoveArm>::SharedPtr action_server_;
-    rclcpp_action::Client<control_msgs::action::FollowJointTrajectory>::SharedPtr arm_action_client_;
+    rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr joint_trajectory_pub_;
 
     // Handle incoming goal
     rclcpp_action::GoalResponse handle_goal(
@@ -98,59 +87,7 @@ private:
 
         RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
 
-        // Create goal for FollowJointTrajectory action
-        auto goal_msg = control_msgs::action::FollowJointTrajectory::Goal();
-        std::vector<std::string> joint_names = {"shoulder_pan", "shoulder_lift", "elbow", "wrist"};
-        trajectory_msgs::msg::JointTrajectory trajectory;
-        trajectory.joint_names = joint_names;
-
-        // Create a joint trajectory point (for a single point trajectory)
-        trajectory_msgs::msg::JointTrajectoryPoint point;
-        point.positions = joint_angles;  // Set the joint angles from IK solver
-        point.velocities = {0.0, 0.0, 0.0, 0.0};  // Set velocities to zero
-        point.accelerations = {0.0, 0.0, 0.0, 0.0};  // Set accelerations to zero
-        point.effort = {0.0, 0.0, 0.0, 0.0};  // Set effort to zero
-        point.time_from_start = rclcpp::Duration(std::chrono::seconds(3));  // Set the time to 3 seconds
-        trajectory.points.push_back(point);
-
-        goal_msg.trajectory = trajectory;
-
-        // Send goal to action client (FollowJointTrajectory)
-        auto send_goal_options = rclcpp_action::Client<control_msgs::action::FollowJointTrajectory>::SendGoalOptions();
-
-        send_goal_options.feedback_callback = [this](std::shared_ptr<rclcpp_action::ClientGoalHandle<control_msgs::action::FollowJointTrajectory>>,
-                                                      std::shared_ptr<const control_msgs::action::FollowJointTrajectory::Feedback> feedback) {
-            if (feedback) {
-                // Log actual and desired joint states
-                RCLCPP_INFO(this->get_logger(), "FollowJointTrajectory Feedback: Actual positions: %f, %f, %f, %f",
-                            feedback->actual.positions[0], feedback->actual.positions[1],
-                            feedback->actual.positions[2], feedback->actual.positions[3]);
-                RCLCPP_INFO(this->get_logger(), "FollowJointTrajectory Feedback: Desired positions: %f, %f, %f, %f",
-                            feedback->desired.positions[0], feedback->desired.positions[1],
-                            feedback->desired.positions[2], feedback->desired.positions[3]);
-            } else {
-                RCLCPP_WARN(this->get_logger(), "No feedback received.");
-            }
-        };
-
-        send_goal_options.result_callback = [this, goal_handle, result](const rclcpp_action::ClientGoalHandle<control_msgs::action::FollowJointTrajectory>::WrappedResult & res) {
-            if (res.code == rclcpp_action::ResultCode::SUCCEEDED) {
-                RCLCPP_INFO(this->get_logger(), "FollowJointTrajectory succeeded.");
-                result->success = true;
-                result->message = "Arm movement succeeded.";
-                goal_handle->succeed(result);
-            } else {
-                RCLCPP_ERROR(this->get_logger(), "FollowJointTrajectory failed with error code: %d", static_cast<std::underlying_type<rclcpp_action::ResultCode>::type>(res.code));
-                result->success = false;
-                result->message = "Arm movement failed.";
-                goal_handle->canceled(result);
-            }
-        };
-
-        RCLCPP_INFO(this->get_logger(), "Sending FollowJointTrajectory goal...");
-        arm_action_client_->async_send_goal(goal_msg, send_goal_options);
-
-        arm_action_client_->wait_for_action_server(std::chrono::seconds(10));
+        send_joint_trajectory(joint_angles);
 
         // Simulate movement and provide feedback while the action is being executed
         for (int i = 0; i <= 5; ++i) {
@@ -173,6 +110,25 @@ private:
             goal_handle->succeed(result);
             RCLCPP_INFO(this->get_logger(), "Arm moved successfully.");
         }
+    }
+
+    void send_joint_trajectory(const std::vector<double> &joint_angles)
+    {
+        trajectory_msgs::msg::JointTrajectory joint_trajectory_msg;
+        trajectory_msgs::msg::JointTrajectoryPoint point;
+
+        // Define the joint names
+        joint_trajectory_msg.joint_names = {
+            "shoulder_pan_joint", "shoulder_lift_joint", "elbow_joint", "wrist_joint"
+        };
+
+        point.positions = joint_angles;  // Set the joint angles from IK solver
+        point.time_from_start.sec = 5;  // Set the time to 5 seconds for the movement
+
+        joint_trajectory_msg.points.push_back(point);
+
+        // Publish the joint trajectory
+        joint_trajectory_pub_->publish(joint_trajectory_msg);
     }
 
 };
