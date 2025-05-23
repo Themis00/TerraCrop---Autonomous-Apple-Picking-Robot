@@ -23,6 +23,11 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   DEPENDENCIES builtin_interfaces
 )
 
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "srv/GetPoint.srv"
+  DEPENDENCIES geometry_msgs
+)
+
 add_executable(fsm_node src/fsm.cpp)
 
 ament_target_dependencies(fsm_node

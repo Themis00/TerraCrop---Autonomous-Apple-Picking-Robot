@@ -12,6 +12,7 @@
 #include "std_msgs/msg/string.hpp"
 
 #include "fsm/action/move_arm.hpp" 
+#include "fsm/srv/get_point.hpp"
 
 using namespace std::chrono_literals;
 
@@ -44,7 +45,7 @@ public:
     RETURN_APPLE
   };
 
-  FSM() : Node("fsm_node"), state_(State::ARM_MANIPULATION)
+  FSM() : Node("fsm_node"), state_(State::REST)
   {
     std::vector<double> default_vec;
 
@@ -57,6 +58,7 @@ public:
 
     client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose"); //Client for base navigation
     arm_client_ = rclcpp_action::create_client<MoveArm>(this, "move_arm");            //Client for arm manipulation
+    point_client_ = this->create_client<fsm::srv::GetPoint>("get_point");
 
     timer_ = this->create_wall_timer(1s, std::bind(&FSM::loop, this));
 
@@ -88,11 +90,14 @@ private:
   bool waiting_on_nav_ = false;
   bool waiting_on_arm_ = false;
 
+  geometry_msgs::msg::Point target_apple_point_;
+
   rclcpp_action::Client<MoveArm>::SharedPtr arm_client_; //Arm Manipulation
   rclcpp_action::Client<NavigateToPose>::SharedPtr client_; //Base Navigation
   rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_; //For start signal
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_; //For debug messages
+  rclcpp::Client<fsm::srv::GetPoint>::SharedPtr point_client_; //For getting apple location
 
   void loop()
   {
@@ -105,12 +110,19 @@ private:
 
       case State::CONNECTING:
         publish_debug("State: CONNECTING");
-        if (client_->wait_for_action_server(2s)) {
-          publish_debug("Connected to navigation server.");
+
+        // Check both action servers
+        bool nav_ready = client_->wait_for_action_server(2s);
+        bool arm_ready = arm_client_->wait_for_action_server(2s);
+
+        if (nav_ready && arm_ready) {
+          publish_debug("Connected to action servers.");
           state_ = State::REST;
         } else if (++retry_count_ >= max_retries_) {
-          publish_debug("Failed to connect. Moving to REST.");
+          publish_debug("Failed to connect to one or more action servers. Moving to REST.");
           state_ = State::REST;
+        } else {
+          publish_debug("Waiting for action servers...");
         }
         break;
 
@@ -123,48 +135,90 @@ private:
           }
         break;
 
-        case State::NAVIGATING:
-          publish_debug("State: NAVIGATING");
-          if (!waiting_on_nav_) {
-            if (current_tree_index_ < tree_poses_.size()) {
-              const auto & tree = tree_poses_[current_tree_index_];
-              publish_debug("Navigating to scan " + tree.name);
+      case State::NAVIGATING:
+        publish_debug("State: NAVIGATING");
+        if (!waiting_on_nav_) {
+          if (current_tree_index_ < tree_poses_.size()) {
+            const auto & tree = tree_poses_[current_tree_index_];
+            publish_debug("Navigating to scan " + tree.name);
 
-              const double offset = 1.0;
-              double goal_x = tree.x - offset * std::cos(tree.yaw);
-              double goal_y = tree.y - offset * std::sin(tree.yaw);
-              double goal_yaw = tree.yaw + M_PI;
-              if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
+            const double offset = 1.0;
+            double goal_x = tree.x - offset * std::cos(tree.yaw);
+            double goal_y = tree.y - offset * std::sin(tree.yaw);
+            double goal_yaw = tree.yaw + M_PI;
+            if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
 
-              send_goal(goal_x, goal_y, goal_yaw, [this]() {
-                state_ = State::SCAN_TREE;
-              });
-              waiting_on_nav_ = true;
-            } else {
-              publish_debug("All trees processed. Going to REST.");
-              state_ = State::REST;
-            }
+            send_goal(goal_x, goal_y, goal_yaw, [this]() {
+              state_ = State::SCAN_TREE;
+            });
+            waiting_on_nav_ = true;
+          } else {
+            publish_debug("All trees processed. Going to REST.");
+            state_ = State::REST;
           }
-          break;
+        }
+        break;
 
       case State::SCAN_TREE:
         publish_debug("State: SCAN_TREE");
-        // TODO: Add scan logic here
-        state_ = State::FINE_NAVIGATION;
+        if (!point_client_->wait_for_service(1s)) {
+          publish_debug("Waiting for get_point service...");
+          break;
+        }
+
+        auto request = std::make_shared<fsm::srv::GetPoint::Request>();
+
+        auto result_future = point_client_->async_send_request(request);
+
+        if (rclcpp::spin_until_future_complete(this->get_node_base_interface(), result_future, 1s) ==
+            rclcpp::FutureReturnCode::SUCCESS)
+        {
+          const auto response = result_future.get();
+          target_apple_point_ = response->point;
+
+          publish_debug("Got 3D point: x=" + std::to_string(target_apple_point_.x) +
+                        ", y=" + std::to_string(target_apple_point_.y) +
+                        ", z=" + std::to_string(target_apple_point_.z));
+
+          state_ = State::FINE_NAVIGATION;
+        }
+        else {
+          publish_debug("Failed to get 3D point.");
+          state_ = State::REST;
+        }
         break;
 
       case State::FINE_NAVIGATION:
         publish_debug("State: FINE_NAVIGATION");
-        // TODO: Replace with actual fine-tune movement
-        state_ = State::ARM_MANIPULATION;
+        if (!waiting_on_nav_) {
+          if (current_tree_index_ < tree_poses_.size()) {
+            const auto & tree = tree_poses_[current_tree_index_];
+            publish_debug("Fine navigating to apple");
+
+            const double offset = 0.3;
+            double goal_x = target_apple_point_.x - offset * std::cos(tree.yaw);
+            double goal_y = target_apple_point_.y - offset * std::sin(tree.yaw);
+            double goal_yaw = tree.yaw + M_PI;
+            if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
+
+            send_goal(goal_x, goal_y, goal_yaw, [this]() {
+              state_ = State::ARM_MANIPULATION;
+            });
+            waiting_on_nav_ = true;
+          } else {
+            publish_debug("All trees processed. Going to REST.");
+            state_ = State::REST;
+          }
+        }
         break;
 
       case State::ARM_MANIPULATION:
         publish_debug("State: ARM_MANIPULATION");
         if (!waiting_on_arm_) {
-          // Example coordinates — get real coors from SCAN_TREE
-          send_arm_goal(0.3, 0.0, 1.0);
-        }
+          send_arm_goal(target_apple_point_.x,
+                        target_apple_point_.y, 
+                        target_apple_point_.z);
+          }
         break;
 
       case State::GRASP_APPLE:
@@ -193,6 +247,12 @@ private:
 
   void send_goal(double x, double y, double yaw, std::function<void()> on_success)
   {
+    if (!client_->wait_for_action_server(2s)) {
+      publish_debug("Navigation action server not available.");
+      state_ = State::REST;
+      return;
+    }
+
     auto goal_msg = NavigateToPose::Goal();
     goal_msg.pose.header.frame_id = "map";
     goal_msg.pose.header.stamp = this->now();
@@ -220,6 +280,7 @@ private:
       } else {
         publish_debug("Goal failed. Going to REST.");
         state_ = State::REST;
+        waiting_on_nav_ = false;
       }
       waiting_on_nav_ = false;
     };
