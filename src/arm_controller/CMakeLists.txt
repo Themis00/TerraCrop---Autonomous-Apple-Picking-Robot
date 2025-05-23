@@ -20,7 +20,7 @@ find_package(control_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
 
 # Add your executable
-add_executable(arm_controller_node src/arm_controller.cpp src/ik_solver.cpp)
+add_executable(arm_controller_node src/arm_controller.cpp src/ik_solver.cpp src/simple_gripper_node.cpp)
 
 # Link dependencies
 ament_target_dependencies(arm_controller_node

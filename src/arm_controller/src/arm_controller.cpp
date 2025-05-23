@@ -11,6 +11,7 @@
 #include "trajectory_msgs/msg/joint_trajectory.hpp"
 #include "trajectory_msgs/msg/joint_trajectory_point.hpp"
 #include "ik_solver.hpp"
+#include "simple_gripper_node.hpp"
 
 using std::placeholders::_1;
 using std::placeholders::_2;
@@ -40,12 +41,14 @@ public:
             10,
             std::bind(&MoveArmServer::controller_state_callback, this, _1)
         );
+
     }
 
 private:
     rclcpp_action::Server<MoveArm>::SharedPtr action_server_;
     rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr joint_trajectory_pub_;
     rclcpp::Subscription<control_msgs::msg::JointTrajectoryControllerState>::SharedPtr controller_state_sub_;
+    SimpleGripper gripper_;
 
     // Feedback object to send to the client
     std::shared_ptr<MoveArm::Feedback> feedback_;
@@ -129,6 +132,11 @@ private:
             // Stop if the error is small enough
             if (error_positions_ && std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
                 [](double sum, double error) { return sum + error * error; }) < 0.01) {  // Threshold for completion
+
+                // MOVE GRIPPER:
+
+                gripper_.toggle_gripper();
+
                 result->success = true;
                 result->message = "Goal reached.";
                 goal_handle->succeed(result);
