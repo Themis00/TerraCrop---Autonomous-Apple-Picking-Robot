@@ -1,4 +1,4 @@
-image: corL2.pgm
+image: map.pgm
 mode: trinary
 resolution: 0.05
 origin: [-9.33, -15.3, 0]

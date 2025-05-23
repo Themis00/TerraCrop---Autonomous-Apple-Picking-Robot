@@ -48,9 +48,12 @@ public:
   {
     std::vector<double> default_vec;
 
+    //tree poses
     this->declare_parameter("tree_pose1", rclcpp::ParameterValue(default_vec));
     this->declare_parameter("tree_pose2", rclcpp::ParameterValue(default_vec));
     this->declare_parameter("tree_pose3", rclcpp::ParameterValue(default_vec));
+    //basket location
+    this->declare_parameter("basket", rclcpp::ParameterValue(default_vec));
 
     client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose"); //Client for base navigation
     arm_client_ = rclcpp_action::create_client<MoveArm>(this, "move_arm");            //Client for arm manipulation
@@ -59,7 +62,7 @@ public:
 
     debug_pub_ = this->create_publisher<std_msgs::msg::String>("fsm_debug", 10);
 
-    load_tree_goals();
+    load_goals();
 
     start_sub_ = this->create_subscription<std_msgs::msg::String>(
       "fsm_trigger", 10,
@@ -78,6 +81,9 @@ private:
   const int max_retries_ = 10;
   size_t current_tree_index_ = 0;
   std::vector<TreePose> tree_poses_;
+  double basket_x_ = 0.0;
+  double basket_y_ = 0.0;
+  double basket_yaw_ = 0.0;
   bool start_received_ = false; //Trigger to start the process
   bool waiting_on_nav_ = false;
   bool waiting_on_arm_ = false;
@@ -113,7 +119,7 @@ private:
         if (start_received_) {
           start_received_ = false;
           current_tree_index_ = 0;
-          state_ = State::NAVIGATING;
+          state_ = State::ARM_MANIPULATION;
           }
         break;
 
@@ -130,7 +136,9 @@ private:
               double goal_yaw = tree.yaw + M_PI;
               if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
 
-              send_goal(goal_x, goal_y, goal_yaw);
+              send_goal(goal_x, goal_y, goal_yaw, [this]() {
+                state_ = State::SCAN_TREE;
+              });
               waiting_on_nav_ = true;
             } else {
               publish_debug("All trees processed. Going to REST.");
@@ -167,14 +175,23 @@ private:
 
       case State::RETURN_APPLE:
         publish_debug("State: RETURN_APPLE");
-        // TODO: Replace with drop-off navigation goal
-        ++current_tree_index_;
-        state_ = State::NAVIGATING;
-        break;
+        if (!waiting_on_nav_) {
+          const double offset = 0.3;  // same offset as NAVIGATING
+          double goal_x = basket_x_ - offset * std::cos(basket_yaw_);
+          double goal_y = basket_y_ - offset * std::sin(basket_yaw_);
+          double goal_yaw = basket_yaw_ + M_PI;
+          if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
+
+          send_goal(goal_x, goal_y, goal_yaw, [this]() {
+            ++current_tree_index_;
+            state_ = State::NAVIGATING;
+          });
+          waiting_on_nav_ = true;  // Prevent multiple goal sends
+        }
     }
   }
 
-  void send_goal(double x, double y, double yaw)
+  void send_goal(double x, double y, double yaw, std::function<void()> on_success)
   {
     auto goal_msg = NavigateToPose::Goal();
     goal_msg.pose.header.frame_id = "map";
@@ -195,11 +212,11 @@ private:
       publish_debug("Feedback: Distance remaining = " + std::to_string(feedback->distance_remaining));
     };
 
-    options.result_callback = [this](const GoalHandle::WrappedResult & result) {
+    options.result_callback = [this, on_success](const GoalHandle::WrappedResult & result) {
       publish_debug("Goal result code: " + std::to_string(static_cast<int>(result.code)));
       if (result.code == rclcpp_action::ResultCode::SUCCEEDED) {
         publish_debug("Goal reached successfully.");
-        state_ = State::SCAN_TREE;
+        on_success(); 
       } else {
         publish_debug("Goal failed. Going to REST.");
         state_ = State::REST;
@@ -210,33 +227,11 @@ private:
     client_->async_send_goal(goal_msg, options);
   }
 
-
   void publish_debug(const std::string & msg)
   {
   std_msgs::msg::String debug_msg;
   debug_msg.data = "[" + std::to_string(this->now().seconds()) + "] " + msg;
   debug_pub_->publish(debug_msg);
-  }
-
-  void load_tree_goals()
-  {
-    const std::vector<std::string> tree_names = {"tree_pose1", "tree_pose2", "tree_pose3"};
-
-    for (const auto & name : tree_names) {
-      std::vector<double> pose_vec;
-      if (this->get_parameter(name, pose_vec)) {
-        if (pose_vec.size() == 3) {
-          tree_poses_.push_back({name, pose_vec[0], pose_vec[1], pose_vec[2]});
-          publish_debug("Loaded " + name + ": x=" + std::to_string(pose_vec[0]) +
-                        ", y=" + std::to_string(pose_vec[1]) +
-                        ", yaw=" + std::to_string(pose_vec[2]));
-        } else {
-        publish_debug("Invalid " + name + ": needs exactly 3 elements.");
-        }
-      } else {
-        publish_debug("Parameter " + name + " not found.");
-      }
-    }
   }
 
   void send_arm_goal(double x, double y, double z)
@@ -272,6 +267,43 @@ private:
 
     arm_client_->async_send_goal(goal_msg, options);
     waiting_on_arm_ = true;
+  }
+
+  void load_goals()
+  {
+    const std::vector<std::string> tree_names = {"tree_pose1", "tree_pose2", "tree_pose3"};
+
+    for (const auto & name : tree_names) {
+      std::vector<double> pose_vec;
+      if (this->get_parameter(name, pose_vec)) {
+        if (pose_vec.size() == 3) {
+          tree_poses_.push_back({name, pose_vec[0], pose_vec[1], pose_vec[2]});
+          publish_debug("Loaded " + name + ": x=" + std::to_string(pose_vec[0]) +
+                        ", y=" + std::to_string(pose_vec[1]) +
+                        ", yaw=" + std::to_string(pose_vec[2]));
+        } else {
+          publish_debug("Invalid " + name + ": needs exactly 3 elements.");
+        }
+      } else {
+        publish_debug("Parameter " + name + " not found.");
+      }
+    }
+
+    std::vector<double> basket_vec;
+    if (this->get_parameter("basket", basket_vec)) {
+      if (basket_vec.size() == 3) {
+        basket_x_ = basket_vec[0];
+        basket_y_ = basket_vec[1];
+        basket_yaw_ = basket_vec[2];
+        publish_debug("Loaded basket position: x=" + std::to_string(basket_x_) +
+                      ", y=" + std::to_string(basket_y_) +
+                      ", yaw=" + std::to_string(basket_yaw_));
+      } else {
+        publish_debug("Invalid basket: needs exactly 3 elements (x, y, yaw).");
+      }
+    } else {
+      publish_debug("Parameter basket not found.");
+    }
   }
 
 };
