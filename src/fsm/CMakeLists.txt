@@ -20,12 +20,8 @@ find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/MoveArm.action"
-  DEPENDENCIES builtin_interfaces
-)
-
-rosidl_generate_interfaces(${PROJECT_NAME}
   "srv/GetPoint.srv"
-  DEPENDENCIES geometry_msgs
+  DEPENDENCIES builtin_interfaces geometry_msgs
 )
 
 add_executable(fsm_node src/fsm.cpp)

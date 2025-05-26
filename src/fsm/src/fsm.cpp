@@ -11,7 +11,7 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "std_msgs/msg/string.hpp"
 
-#include "fsm/action/move_arm.hpp" 
+#include "fsm/action/move_arm.hpp"
 #include "fsm/srv/get_point.hpp"
 
 using namespace std::chrono_literals;
@@ -42,10 +42,11 @@ public:
     FINE_NAVIGATION,
     ARM_MANIPULATION,
     GRASP_APPLE,
-    RETURN_APPLE
+    GOTO_BASKET,
+    RELEASE_APPLE
   };
 
-  FSM() : Node("fsm_node"), state_(State::REST)
+  FSM() : Node("fsm_node"), state_(State::INIT)
   {
     std::vector<double> default_vec;
 
@@ -102,13 +103,14 @@ private:
   void loop()
   {
     switch (state_) {
-      case State::INIT:
+      case State::INIT: {
         publish_debug("State: INIT");
         retry_count_ = 0;
         state_ = State::CONNECTING;
         break;
+      }
 
-      case State::CONNECTING:
+      case State::CONNECTING: {
         publish_debug("State: CONNECTING");
 
         // Check both action servers
@@ -125,17 +127,19 @@ private:
           publish_debug("Waiting for action servers...");
         }
         break;
+      }
 
-      case State::REST:
+      case State::REST: {
         publish_debug("State: REST");
         if (start_received_) {
           start_received_ = false;
           current_tree_index_ = 0;
-          state_ = State::ARM_MANIPULATION;
-          }
+          state_ = State::SCAN_TREE;
+        }
         break;
+      }
 
-      case State::NAVIGATING:
+      case State::NAVIGATING: {
         publish_debug("State: NAVIGATING");
         if (!waiting_on_nav_) {
           if (current_tree_index_ < tree_poses_.size()) {
@@ -158,8 +162,9 @@ private:
           }
         }
         break;
+      }
 
-      case State::SCAN_TREE:
+      case State::SCAN_TREE: {
         publish_debug("State: SCAN_TREE");
         if (!point_client_->wait_for_service(1s)) {
           publish_debug("Waiting for get_point service...");
@@ -187,8 +192,9 @@ private:
           state_ = State::REST;
         }
         break;
+      }
 
-      case State::FINE_NAVIGATION:
+      case State::FINE_NAVIGATION: {
         publish_debug("State: FINE_NAVIGATION");
         if (!waiting_on_nav_) {
           if (current_tree_index_ < tree_poses_.size()) {
@@ -211,24 +217,27 @@ private:
           }
         }
         break;
+      }
 
-      case State::ARM_MANIPULATION:
+      case State::ARM_MANIPULATION: {
         publish_debug("State: ARM_MANIPULATION");
         if (!waiting_on_arm_) {
           send_arm_goal(target_apple_point_.x,
                         target_apple_point_.y, 
                         target_apple_point_.z);
-          }
+        }
         break;
+      }
 
-      case State::GRASP_APPLE:
+      case State::GRASP_APPLE: {
         publish_debug("State: GRASP_APPLE");
         // TODO: Trigger gripper action
-        state_ = State::RETURN_APPLE;
+        state_ = State::GOTO_BASKET;
         break;
+      }
 
-      case State::RETURN_APPLE:
-        publish_debug("State: RETURN_APPLE");
+      case State::GOTO_BASKET: {
+        publish_debug("State: GOTO_BASKET");
         if (!waiting_on_nav_) {
           const double offset = 0.3;  // same offset as NAVIGATING
           double goal_x = basket_x_ - offset * std::cos(basket_yaw_);
@@ -242,8 +251,18 @@ private:
           });
           waiting_on_nav_ = true;  // Prevent multiple goal sends
         }
+        break;
+      }
+
+      case State::RELEASE_APPLE: {
+        publish_debug("State: RELEASE_APPLE");
+        // TODO: Trigger gripper action
+        state_ = State::NAVIGATING;
+        break;
+      }
     }
   }
+
 
   void send_goal(double x, double y, double yaw, std::function<void()> on_success)
   {
