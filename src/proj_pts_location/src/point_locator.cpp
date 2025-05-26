@@ -113,9 +113,9 @@ private:
             response->point = result.value();
             RCLCPP_INFO(get_logger(), "I have replied to the request");
         } else {
-            response->point.x = std::numeric_limits<float>::quiet_NaN();
-            response->point.y = std::numeric_limits<float>::quiet_NaN();
-            response->point.z = std::numeric_limits<float>::quiet_NaN();
+            response->point.x = 0.0;
+            response->point.y = 0.0;
+            response->point.z = 0.0;
         }
     }
 
@@ -132,7 +132,7 @@ private:
             RCLCPP_WARN(get_logger(), "Transform lookup failed: %s", ex.what());
             return std::nullopt;
         }
-
+        RCLCPP_INFO(get_logger(), "I have recieved a request");
         int u_center = roi.x_offset + roi.width / 2;
         int v_center = roi.y_offset + roi.height / 2;
 
