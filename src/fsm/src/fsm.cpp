@@ -90,7 +90,8 @@ private:
   bool start_received_ = false; //Trigger to start the process
   bool waiting_on_nav_ = false;
   bool waiting_on_arm_ = false;
-
+  bool waiting_for_point_ = false;
+  
   geometry_msgs::msg::Point target_apple_point_;
 
   rclcpp_action::Client<MoveArm>::SharedPtr arm_client_; //Arm Manipulation
@@ -166,31 +167,36 @@ private:
 
       case State::SCAN_TREE: {
         publish_debug("State: SCAN_TREE");
+
+        if (waiting_for_point_) {
+          // Already waiting for response, just wait here
+          break;
+        }
+
         if (!point_client_->wait_for_service(1s)) {
           publish_debug("Waiting for get_point service...");
           break;
         }
 
         auto request = std::make_shared<fsm::srv::GetPoint::Request>();
+        waiting_for_point_ = true;
 
-        auto result_future = point_client_->async_send_request(request);
+        point_client_->async_send_request(
+          request,
+          [this](rclcpp::Client<fsm::srv::GetPoint>::SharedFuture future) {
+            waiting_for_point_ = false;
 
-        if (rclcpp::spin_until_future_complete(this->get_node_base_interface(), result_future, 1s) ==
-            rclcpp::FutureReturnCode::SUCCESS)
-        {
-          const auto response = result_future.get();
-          target_apple_point_ = response->point;
+            auto response = future.get();
+            target_apple_point_ = response->point;
 
-          publish_debug("Got 3D point: x=" + std::to_string(target_apple_point_.x) +
-                        ", y=" + std::to_string(target_apple_point_.y) +
-                        ", z=" + std::to_string(target_apple_point_.z));
+            publish_debug("Got 3D point: x=" + std::to_string(target_apple_point_.x) +
+                          ", y=" + std::to_string(target_apple_point_.y) +
+                          ", z=" + std::to_string(target_apple_point_.z));
 
-          state_ = State::FINE_NAVIGATION;
-        }
-        else {
-          publish_debug("Failed to get 3D point.");
-          state_ = State::REST;
-        }
+            state_ = State::FINE_NAVIGATION;
+          }
+        );
+
         break;
       }
 

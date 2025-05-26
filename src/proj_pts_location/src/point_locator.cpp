@@ -37,7 +37,7 @@ public:
             std::bind(&PointLocator::colorCameraInfoCallback, this, _1));
 
         service_ = this->create_service<fsm::srv::ExchangePoint>(
-            "get_3d_point_from_roi",
+            "exchange_point",
             std::bind(&PointLocator::handleGet3DPoint, this, std::placeholders::_1, std::placeholders::_2));
     }
 
@@ -111,6 +111,7 @@ private:
         auto result = compute3DPoint(request->roi);
         if (result) {
             response->point = result.value();
+            RCLCPP_INFO(get_logger(), "I have replied to the request");
         } else {
             response->point.x = std::numeric_limits<float>::quiet_NaN();
             response->point.y = std::numeric_limits<float>::quiet_NaN();
