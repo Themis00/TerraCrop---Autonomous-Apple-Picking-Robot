@@ -65,7 +65,7 @@ class AppleDetectionNode(Node):
     def handle_get_point(self, request, response):
         if self.last_image is None:
             self.get_logger().warn("No image received yet.")
-            response.output = Point(x=0.0, y=0.0, z=0.0)
+            response.point = Point(x=0.0, y=0.0, z=0.0)
             return response
 
         cv_img = self.last_image
@@ -110,25 +110,28 @@ class AppleDetectionNode(Node):
                 f"Published bbox coords: x={x1i}, y={y1i}, w={width}, h={height}"
             )
 
-            # Call ExchangePoint service
+            roi = RegionOfInterest()
+            roi.x_offset = x1i
+            roi.y_offset = y1i
+            roi.width = width
+            roi.height = height
+
             req = ExchangePoint.Request()
-            req.x_offset = x1i
-            req.y_offset = y1i
-            req.width = width
-            req.height = height
+            req.roi = roi  # <-- Stop het volledige ROI object in het veld 'roi'
+
 
             future = self.exchange_client.call_async(req)
             rclpy.spin_until_future_complete(self, future)
 
             if future.result() is not None:
-                point = future.result().output
+                point = future.result().point
                 self.get_logger().info(
                     f"Exchange response: point=({point.x:.2f}, {point.y:.2f}, {point.z:.2f})"
                 )
-                response.output = point
+                response.point = point
             else:
                 self.get_logger().warn("ExchangePoint service failed.")
-                response.output = Point(x=0.0, y=0.0, z=0.0)
+                response.point = Point(x=0.0, y=0.0, z=0.0)
 
             # Optional: draw & save snapshot
             cv2.rectangle(cv_img, (x1i, y1i), (x2i, y2i), (0, 255, 0), 2)
@@ -143,7 +146,7 @@ class AppleDetectionNode(Node):
             self.get_logger().info(f"Snapshot saved: {filename}")
         else:
             self.get_logger().info("No valid apple detection found.")
-            response.output = Point(x=0.0, y=0.0, z=0.0)
+            response.point = Point(x=0.0, y=0.0, z=0.0)
 
         return response
 
