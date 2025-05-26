@@ -18,7 +18,7 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(image_transport REQUIRED)
 find_package(image_geometry REQUIRED)
-find_package(fsm REQUIRED) 
+find_package(fsm REQUIRED)
 
 add_executable(point_locator src/point_locator.cpp)
 ament_target_dependencies(point_locator

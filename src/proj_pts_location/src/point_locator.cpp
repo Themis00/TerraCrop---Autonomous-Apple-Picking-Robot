@@ -17,7 +17,7 @@
 #include <cmath>
 #include <optional>
 
-#include "fsm/srv/ExchangePoint.hpp"
+#include "fsm/srv/exchange_point.hpp"
 
 class PointLocator : public rclcpp::Node {
 public:
@@ -36,7 +36,7 @@ public:
             "/camera/color/camera_info", 10,
             std::bind(&PointLocator::colorCameraInfoCallback, this, _1));
 
-        service_ = this->create_service<your_package::srv::Get3DPoint>(
+        service_ = this->create_service<fsm::srv::ExchangePoint>(
             "get_3d_point_from_roi",
             std::bind(&PointLocator::handleGet3DPoint, this, std::placeholders::_1, std::placeholders::_2));
     }
@@ -52,7 +52,7 @@ private:
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_color_sub_;
     image_transport::Subscriber depth_sub_;
     std::shared_ptr<image_transport::ImageTransport> it_;
-    rclcpp::Service<your_package::srv::Get3DPoint>::SharedPtr service_;
+    rclcpp::Service<fsm::srv::ExchangePoint>::SharedPtr service_;
 
     std::mutex mutex_;
     cv::Mat depth_image_;
@@ -105,8 +105,8 @@ private:
     }
 
     void handleGet3DPoint(
-        const std::shared_ptr<your_package::srv::Get3DPoint::Request> request,
-        std::shared_ptr<your_package::srv::Get3DPoint::Response> response)
+        const std::shared_ptr<fsm::srv::ExchangePoint::Request> request,
+        std::shared_ptr<fsm::srv::ExchangePoint::Response> response)
     {
         auto result = compute3DPoint(request->roi);
         if (result) {

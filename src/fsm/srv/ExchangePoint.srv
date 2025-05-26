@@ -1,5 +1,5 @@
 # Request
 sensor_msgs/RegionOfInterest roi
 ---
-# Reply
+# Response
 geometry_msgs/Point point
