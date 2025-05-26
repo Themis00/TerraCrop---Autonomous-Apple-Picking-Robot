@@ -106,7 +106,7 @@ private:
       case State::INIT: {
         publish_debug("State: INIT");
         retry_count_ = 0;
-        state_ = State::CONNECTING;
+        state_ = State::REST;
         break;
       }
 
