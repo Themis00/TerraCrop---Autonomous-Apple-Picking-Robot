@@ -2,7 +2,7 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/region_of_interest.hpp>
-#include <std_msgs/msg/float32_multi_array.hpp>
+#include <geometry_msgs/msg/point.hpp>
 
 #include <cv_bridge/cv_bridge.h>
 #include <image_transport/image_transport.hpp>
@@ -15,12 +15,17 @@
 #include <mutex>
 #include <limits>
 #include <cmath>
+#include <optional>
+
+#include "fsm/srv/ExchangePoint.hpp"
 
 class PointLocator : public rclcpp::Node {
 public:
-    PointLocator() : rclcpp::Node("point_locator_node"),
-                     tf_buffer_(this->get_clock()),
-                     tf_listener_(tf_buffer_) {
+    PointLocator()
+    : rclcpp::Node("point_locator_node"),
+      tf_buffer_(this->get_clock()),
+      tf_listener_(tf_buffer_)
+    {
         using std::placeholders::_1;
 
         camera_info_depth_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
@@ -31,11 +36,9 @@ public:
             "/camera/color/camera_info", 10,
             std::bind(&PointLocator::colorCameraInfoCallback, this, _1));
 
-        bbox_sub_ = this->create_subscription<sensor_msgs::msg::RegionOfInterest>(
-            "/apple_detection/bbox_coords", 10,
-            std::bind(&PointLocator::bboxCallback, this, _1));
-
-        point_pub_ = this->create_publisher<std_msgs::msg::Float32MultiArray>("/point_3D", 10);
+        service_ = this->create_service<your_package::srv::Get3DPoint>(
+            "get_3d_point_from_roi",
+            std::bind(&PointLocator::handleGet3DPoint, this, std::placeholders::_1, std::placeholders::_2));
     }
 
     void init() {
@@ -47,17 +50,14 @@ public:
 private:
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_depth_sub_;
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_color_sub_;
-    rclcpp::Subscription<sensor_msgs::msg::RegionOfInterest>::SharedPtr bbox_sub_;
-    rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr point_pub_;
     image_transport::Subscriber depth_sub_;
     std::shared_ptr<image_transport::ImageTransport> it_;
+    rclcpp::Service<your_package::srv::Get3DPoint>::SharedPtr service_;
 
     std::mutex mutex_;
     cv::Mat depth_image_;
-    sensor_msgs::msg::RegionOfInterest latest_bbox_;
     bool got_depth_info_ = false;
     bool got_color_info_ = false;
-    bool got_bbox_ = false;
     bool got_depth_ = false;
 
     float fx_d_, fy_d_, cx_d_, cy_d_;
@@ -86,22 +86,12 @@ private:
         RCLCPP_INFO_ONCE(get_logger(), "Color camera intrinsics received.");
     }
 
-    void bboxCallback(const sensor_msgs::msg::RegionOfInterest::SharedPtr msg) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        latest_bbox_ = *msg;
-        got_bbox_ = true;
-        //RCLCPP_INFO(get_logger(), "BBox received: x=%u y=%u w=%u h=%u",
-        //            latest_bbox_.x_offset, latest_bbox_.y_offset, latest_bbox_.width, latest_bbox_.height);
-        compute3DPoint();
-    }
-
     void depthCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg) {
         std::lock_guard<std::mutex> lock(mutex_);
-
         try {
             cv_bridge::CvImageConstPtr cv_ptr = cv_bridge::toCvShare(msg);
             if (cv_ptr->image.type() == CV_16UC1) {
-                cv_ptr->image.convertTo(depth_image_, CV_32FC1, 1.0 / 1000.0);  // mm to meters
+                cv_ptr->image.convertTo(depth_image_, CV_32FC1, 1.0 / 1000.0);
             } else if (cv_ptr->image.type() == CV_32FC1) {
                 depth_image_ = cv_ptr->image;
             } else {
@@ -109,14 +99,28 @@ private:
                 return;
             }
             got_depth_ = true;
-            compute3DPoint();
         } catch (cv_bridge::Exception& e) {
             RCLCPP_ERROR(get_logger(), "cv_bridge exception: %s", e.what());
         }
     }
 
-    void compute3DPoint() {
-        if (!(got_depth_info_ && got_color_info_ && got_depth_ && got_bbox_)) return;
+    void handleGet3DPoint(
+        const std::shared_ptr<your_package::srv::Get3DPoint::Request> request,
+        std::shared_ptr<your_package::srv::Get3DPoint::Response> response)
+    {
+        auto result = compute3DPoint(request->roi);
+        if (result) {
+            response->point = result.value();
+        } else {
+            response->point.x = std::numeric_limits<float>::quiet_NaN();
+            response->point.y = std::numeric_limits<float>::quiet_NaN();
+            response->point.z = std::numeric_limits<float>::quiet_NaN();
+        }
+    }
+
+    std::optional<geometry_msgs::msg::Point> compute3DPoint(const sensor_msgs::msg::RegionOfInterest &roi) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!(got_depth_info_ && got_color_info_ && got_depth_)) return std::nullopt;
 
         geometry_msgs::msg::TransformStamped transform;
         try {
@@ -125,14 +129,14 @@ private:
                                                    tf2::TimePointZero);
         } catch (tf2::TransformException &ex) {
             RCLCPP_WARN(get_logger(), "Transform lookup failed: %s", ex.what());
-            return;
+            return std::nullopt;
         }
 
-        int u_center = latest_bbox_.x_offset + latest_bbox_.width / 2;
-        int v_center = latest_bbox_.y_offset + latest_bbox_.height / 2;
+        int u_center = roi.x_offset + roi.width / 2;
+        int v_center = roi.y_offset + roi.height / 2;
 
-        int width_offset = latest_bbox_.width / 4;  
-        int height_offset = latest_bbox_.height / 4; 
+        int width_offset = roi.width / 4;
+        int height_offset = roi.height / 4;
 
         int x_min = u_center - width_offset;
         int x_max = u_center + width_offset;
@@ -169,16 +173,15 @@ private:
         }
 
         if (count > 0) {
-            float avg_x = sum_x / count;
-            float avg_y = sum_y / count;
-            float avg_z = sum_z / count;
-
-            std_msgs::msg::Float32MultiArray point_msg;
-            point_msg.data = {avg_x, avg_y, avg_z};
-            point_pub_->publish(point_msg);
-            RCLCPP_INFO(get_logger(), "Avg 3D point (in color frame): [%.3f, %.3f, %.3f] from %d points", avg_x, avg_y, avg_z, count);
+            geometry_msgs::msg::Point point;
+            point.x = sum_x / count;
+            point.y = sum_y / count;
+            point.z = sum_z / count;
+            RCLCPP_INFO(get_logger(), "3D point: [%.3f, %.3f, %.3f] from %d points", point.x, point.y, point.z, count);
+            return point;
         } else {
-            RCLCPP_WARN(get_logger(), "No valid 3D points found in inner bounding box.");
+            RCLCPP_WARN(get_logger(), "No valid 3D points found.");
+            return std::nullopt;
         }
     }
 };
