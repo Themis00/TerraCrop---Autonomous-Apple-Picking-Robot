@@ -27,7 +27,7 @@ IkSolver::IkSolver() : Node("ik_solver")
   tree_.getChain("base_link", "gripper_center", chain_);
   
   // Create IK solver
-  solver_ = std::make_unique<KDL::ChainIkSolverPos_LMA>(chain_);
+  solver_ = std::make_unique<KDL::ChainIkSolverPos_LMA>(chain_, 1E-15, 500, 1E-15);
 }
 
 void IkSolver::getJointAngles(const double x, const double y, const double z,
@@ -35,14 +35,13 @@ void IkSolver::getJointAngles(const double x, const double y, const double z,
                                double &elbow_angle, double &wrist_angle)
 {
   KDL::JntArray q_init(chain_.getNrOfJoints());
-  q_init(0) = -0.1;
-  q_init(1) = 0.2;
-  q_init(2) = -0.3;
-  q_init(3) = 0.4;
+  q_init(0) = 0.0;
+  q_init(1) = -0.1;
+  q_init(2) = -0.1;
+  q_init(3) = 0.1;
 
   KDL::Vector position(x, y, z);
-  KDL::Rotation rotation = KDL::Rotation::RPY(0.0, 0.0, 0.0);
-  KDL::Frame end_effector_pose(rotation, position);
+  KDL::Frame end_effector_pose(position);
 
   KDL::JntArray q_out(chain_.getNrOfJoints());
   

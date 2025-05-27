@@ -83,68 +83,82 @@ private:
         double x = goal_handle->get_goal()->x;
         double y = goal_handle->get_goal()->y;
         double z = goal_handle->get_goal()->z;
+        bool home = goal_handle->get_goal()->home;
 
-        // Instantiate the IK solver and calculate joint angles
-        IkSolver ik_solver;
-        std::vector<double> target_joint_angles = ik_solver.calculateAngles(x, y, z);
+        if (home){
+            RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
+            std::vector<double> zeros = {0.0, 0.0, 0.0, 0.0,};
+            send_joint_trajectory(zeros);
+            RCLCPP_INFO(this->get_logger(), "Arm movement sent successfully.");
+            return;
+        }
 
-        RCLCPP_INFO(this->get_logger(), "Calculated joint angles: %.2f, %.2f, %.2f, %.2f", target_joint_angles[0], target_joint_angles[1], target_joint_angles[2], target_joint_angles[3]);
+        else{
 
-        // Provide feedback to the client
-        feedback_ = std::make_shared<MoveArm::Feedback>();
-        feedback_->status = "Goal joint angles: " + std::to_string(target_joint_angles[0]) + " " +
-                            std::to_string(target_joint_angles[1]) + " " +
-                            std::to_string(target_joint_angles[2]) + " " +
-                            std::to_string(target_joint_angles[3]);
-        goal_handle->publish_feedback(feedback_);
+            // Instantiate the IK solver and calculate joint angles
+            IkSolver ik_solver;
+            std::vector<double> target_joint_angles = ik_solver.calculateAngles(x, y, z);
 
-        RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
+            RCLCPP_INFO(this->get_logger(), "Calculated joint angles: %.2f, %.2f, %.2f, %.2f", target_joint_angles[0], target_joint_angles[1], target_joint_angles[2], target_joint_angles[3]);
 
-        send_joint_trajectory(target_joint_angles);
+            // Provide feedback to the client
+            feedback_ = std::make_shared<MoveArm::Feedback>();
+            feedback_->status = "Goal joint angles: " + std::to_string(target_joint_angles[0]) + " " +
+                                std::to_string(target_joint_angles[1]) + " " +
+                                std::to_string(target_joint_angles[2]) + " " +
+                                std::to_string(target_joint_angles[3]);
+            goal_handle->publish_feedback(feedback_);
 
-        // Wait for feedback from the controller and update progress
-        while (rclcpp::ok()) {
-            if (goal_handle->is_canceling()) {
-                result->success = false;
-                result->message = "Canceled.";
-                goal_handle->canceled(result);
-                RCLCPP_INFO(this->get_logger(), "Goal canceled.");
-                return;
+            RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
+
+            send_joint_trajectory(target_joint_angles);
+
+            // Wait for feedback from the controller and update progress
+            while (rclcpp::ok()) {
+                if (goal_handle->is_canceling()) {
+                    result->success = false;
+                    result->message = "Canceled.";
+                    goal_handle->canceled(result);
+                    RCLCPP_INFO(this->get_logger(), "Goal canceled.");
+                    return;
+                }
+                
+                // publish feedback on error
+                if (error_positions_) {
+                    // Calculate the squared sum of errors using std::accumulate
+
+                    send_joint_trajectory(target_joint_angles);
+
+                    double error_magnitude = std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
+                        [](double sum, double error) { return sum + error * error; });
+
+                    // Calculate the Euclidean norm (square root of the sum of squared errors)
+                    error_magnitude = std::sqrt(error_magnitude);
+
+                    feedback_->status = "Error: " + std::to_string(error_magnitude) + " (Target: " +
+                                        std::to_string(target_joint_angles[0]) + ", " +
+                                        std::to_string(target_joint_angles[1]) + ", " +
+                                        std::to_string(target_joint_angles[2]) + ", " +
+                                        std::to_string(target_joint_angles[3]) + ")";
+                    goal_handle->publish_feedback(feedback_);
+                }
+
+                // Stop if the error is small enough
+                if (error_positions_ && std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
+                    [](double sum, double error) { return sum + error * error; }) < 0.01) {  // Threshold for completion
+
+                    // Trigger gripper movement when goal is reached
+                    gripper_.gripper_movement(false);  // Toggle gripper (open/close) upon goal completion
+
+                    result->success = true;
+                    result->message = "Goal reached.";
+                    goal_handle->succeed(result);
+                    RCLCPP_INFO(this->get_logger(), "Arm moved successfully.");
+                    return;
+                }
+
+                rclcpp::sleep_for(std::chrono::milliseconds(500));
             }
-
-            // Publish feedback based on the current error
-            if (error_positions_) {
-                // Calculate the squared sum of errors using std::accumulate
-                double error_magnitude = std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
-                    [](double sum, double error) { return sum + error * error; });
-
-                // Calculate the Euclidean norm (square root of the sum of squared errors)
-                error_magnitude = std::sqrt(error_magnitude);
-
-                feedback_->status = "Error: " + std::to_string(error_magnitude) + " (Target: " +
-                                    std::to_string(target_joint_angles[0]) + ", " +
-                                    std::to_string(target_joint_angles[1]) + ", " +
-                                    std::to_string(target_joint_angles[2]) + ", " +
-                                    std::to_string(target_joint_angles[3]) + ")";
-                goal_handle->publish_feedback(feedback_);
-            }
-
-            // Stop if the error is small enough
-            if (error_positions_ && std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
-                [](double sum, double error) { return sum + error * error; }) < 0.01) {  // Threshold for completion
-
-                // MOVE GRIPPER:
-
-                gripper_.toggle_gripper();
-
-                result->success = true;
-                result->message = "Goal reached.";
-                goal_handle->succeed(result);
-                RCLCPP_INFO(this->get_logger(), "Arm moved successfully.");
-                return;
-            }
-
-            rclcpp::sleep_for(std::chrono::milliseconds(500));
         }
 
         result->success = false;
