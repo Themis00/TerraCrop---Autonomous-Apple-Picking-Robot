@@ -7,11 +7,12 @@
 #include "rclcpp_action/rclcpp_action.hpp"
 #include "fsm/action/move_arm.hpp"
 #include "control_msgs/action/follow_joint_trajectory.hpp"
-#include "control_msgs/msg/joint_trajectory_controller_state.hpp"
 #include "trajectory_msgs/msg/joint_trajectory.hpp"
 #include "trajectory_msgs/msg/joint_trajectory_point.hpp"
 #include "ik_solver.hpp"
 #include "simple_gripper_node.hpp"
+#include <sensor_msgs/msg/joint_state.hpp>
+#include <unordered_map>
 
 using std::placeholders::_1;
 using std::placeholders::_2;
@@ -35,19 +36,23 @@ public:
 
         joint_trajectory_pub_ = create_publisher<trajectory_msgs::msg::JointTrajectory>("/mirte_master_arm_controller/joint_trajectory", 10);
 
-        // Create subscriber to listen to the controller state (JointTrajectoryControllerState)
-        controller_state_sub_ = create_subscription<control_msgs::msg::JointTrajectoryControllerState>(
-            "/mirte_master_arm_controller/state",
-            10,
-            std::bind(&MoveArmServer::controller_state_callback, this, _1)
-        );
+        joint_state_subscription_ = this->create_subscription<sensor_msgs::msg::JointState>(
+            "/joint_states", 10,
+            std::bind(&MoveArmServer::joint_state_callback, this, std::placeholders::_1));
+
+        target_joints_ = {
+            "shoulder_lift_joint",
+            "elbow_joint",
+            "wrist_joint",
+            "shoulder_pan_joint"
+        };
 
     }
 
 private:
     rclcpp_action::Server<MoveArm>::SharedPtr action_server_;
     rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr joint_trajectory_pub_;
-    rclcpp::Subscription<control_msgs::msg::JointTrajectoryControllerState>::SharedPtr controller_state_sub_;
+    rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_state_subscription_;
     SimpleGripper gripper_;
 
     // Feedback object to send to the client
@@ -83,16 +88,16 @@ private:
         double x = goal_handle->get_goal()->x;
         double y = goal_handle->get_goal()->y;
         double z = goal_handle->get_goal()->z;
-        bool home = goal_handle->get_goal()->home;
+        // bool home = goal_handle->get_goal()->home;
 
-        if (home){
-            RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
-            std::vector<double> zeros = {0.0, 0.0, 0.0, 0.0,};
-            send_joint_trajectory(zeros);
-            RCLCPP_INFO(this->get_logger(), "Arm movement sent successfully.");
-            return;
-        }
-
+        // if (home){
+        //     RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
+        //     std::vector<double> zeros = {0.0, 0.0, 0.0, 0.0,};
+        //     send_joint_trajectory(zeros);
+        //     RCLCPP_INFO(this->get_logger(), "Arm movement sent successfully.");
+        //     return;
+        // }
+        if (1 == 2){} //placeholder
         else{
 
             // Instantiate the IK solver and calculate joint angles
@@ -106,7 +111,7 @@ private:
             feedback_->status = "Goal joint angles: " + std::to_string(target_joint_angles[0]) + " " +
                                 std::to_string(target_joint_angles[1]) + " " +
                                 std::to_string(target_joint_angles[2]) + " " +
-                                std::to_string(target_joint_angles[3]);
+                                std::to_string(target_joint_angles[3]); // Shoulder pan, shoulder lift, elbow, wrist
             goal_handle->publish_feedback(feedback_);
 
             RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
@@ -122,41 +127,46 @@ private:
                     RCLCPP_INFO(this->get_logger(), "Goal canceled.");
                     return;
                 }
+
+                auto joint_positions = this->get_current_joint_positions();
+
+                if (!joint_positions.empty()) {
+                    double shoulder = joint_positions["shoulder_lift_joint"];
+                    double elbow = joint_positions["elbow_joint"];
+                    double wrist = joint_positions["wrist_joint"];
+                    double pan = joint_positions["shoulder_pan_joint"];
+
+                    // Example logic: check if joint is close to a goal
+                    double total_error = abs(pan - target_joint_angles[0]) + 
+                                        abs(shoulder - target_joint_angles[1]) + 
+                                        abs(elbow - target_joint_angles[2]) + 
+                                        abs(wrist - target_joint_angles[3]);
+
+                    if (total_error < 0.05){
+                        result->success = true;
+                        result->message = "Goal reached.";
+                        goal_handle->succeed(result);
+                        RCLCPP_INFO(this->get_logger(), "Arm moved successfully.");
+                        return;
+                    }
+
+                    else{
+                        feedback_->status = "Error: " + std::to_string(total_error);
+                        goal_handle->publish_feedback(feedback_);
+                        feedback_->status = " (Target: " +
+                                            std::to_string(target_joint_angles[0]) + ", " +
+                                            std::to_string(target_joint_angles[1]) + ", " +
+                                            std::to_string(target_joint_angles[2]) + ", " +
+                                            std::to_string(target_joint_angles[3]) + ")";   
+                        goal_handle->publish_feedback(feedback_);
+                        feedback_->status = "(Current: " + 
+                                            std::to_string(pan) + ", " + std::to_string(shoulder) + ", " +
+                                            std::to_string(elbow) + ", " + std::to_string(wrist) + ")";
+                        goal_handle->publish_feedback(feedback_);
+                    }
+
+                }
                 
-                // publish feedback on error
-                if (error_positions_) {
-                    // Calculate the squared sum of errors using std::accumulate
-
-                    send_joint_trajectory(target_joint_angles);
-
-                    double error_magnitude = std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
-                        [](double sum, double error) { return sum + error * error; });
-
-                    // Calculate the Euclidean norm (square root of the sum of squared errors)
-                    error_magnitude = std::sqrt(error_magnitude);
-
-                    feedback_->status = "Error: " + std::to_string(error_magnitude) + " (Target: " +
-                                        std::to_string(target_joint_angles[0]) + ", " +
-                                        std::to_string(target_joint_angles[1]) + ", " +
-                                        std::to_string(target_joint_angles[2]) + ", " +
-                                        std::to_string(target_joint_angles[3]) + ")";
-                    goal_handle->publish_feedback(feedback_);
-                }
-
-                // Stop if the error is small enough
-                if (error_positions_ && std::accumulate(error_positions_->begin(), error_positions_->end(), 0.0,
-                    [](double sum, double error) { return sum + error * error; }) < 0.01) {  // Threshold for completion
-
-                    // Trigger gripper movement when goal is reached
-                    gripper_.gripper_movement(false);  // Toggle gripper (open/close) upon goal completion
-
-                    result->success = true;
-                    result->message = "Goal reached.";
-                    goal_handle->succeed(result);
-                    RCLCPP_INFO(this->get_logger(), "Arm moved successfully.");
-                    return;
-                }
-
                 rclcpp::sleep_for(std::chrono::milliseconds(500));
             }
         }
@@ -186,13 +196,35 @@ private:
     }
 
     // Callback for controller state
-    void controller_state_callback(const control_msgs::msg::JointTrajectoryControllerState::SharedPtr msg)
+    void joint_state_callback(const sensor_msgs::msg::JointState::SharedPtr msg)
     {
-        // Capture the error positions from the message
-        error_positions_ = msg->error.positions;
+        std::lock_guard<std::mutex> lock(mutex_);  // Ensure thread safety if accessed elsewhere
+
+        for (size_t i = 0; i < msg->name.size(); ++i)
+        {
+            const std::string& joint_name = msg->name[i];
+            if (target_joints_.count(joint_name) && i < msg->position.size())
+            {
+                current_joint_positions_[joint_name] = msg->position[i];
+            }
+        }
     }
 
-    std::optional<std::vector<double>> error_positions_;  // Store error positions from the controller
+    std::unordered_map<std::string, double> get_current_joint_positions()
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        return current_joint_positions_;
+    }
+
+    rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr subscription_;
+    std::unordered_map<std::string, double> current_joint_positions_;
+    std::unordered_set<std::string> target_joints_{
+        "shoulder_lift_joint",
+        "elbow_joint",
+        "wrist_joint",
+        "shoulder_pan_joint"
+    };
+    std::mutex mutex_;
 };
 
 int main(int argc, char **argv)
