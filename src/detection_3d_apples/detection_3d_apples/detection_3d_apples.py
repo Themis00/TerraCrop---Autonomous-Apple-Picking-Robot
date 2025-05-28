@@ -98,17 +98,6 @@ class AppleDetectionNode(Node):
             width = x2i - x1i
             height = y2i - y1i
 
-            # Publish ROI
-            roi_msg = RegionOfInterest()
-            roi_msg.x_offset = x1i
-            roi_msg.y_offset = y1i
-            roi_msg.width = width
-            roi_msg.height = height
-            self.bbox_pub.publish(roi_msg)
-
-            self.get_logger().info(
-                f"Published bbox coords: x={x1i}, y={y1i}, w={width}, h={height}"
-            )
 
             roi = RegionOfInterest()
             roi.x_offset = x1i
@@ -120,8 +109,14 @@ class AppleDetectionNode(Node):
             req.roi = roi  # <-- Stop het volledige ROI object in het veld 'roi'
 
 
+            self.get_logger().info("Calling exchange_point service...")
             future = self.exchange_client.call_async(req)
-            rclpy.spin_until_future_complete(self, future)
+            rclpy.spin_until_future_complete(self, future, timeout_sec=20.0)
+
+            if not future.done():
+                self.get_logger().error("ExchangePoint service call timed out.")
+                response.point = Point(x=0.0, y=0.0, z=0.0)
+                return response
 
             if future.result() is not None:
                 point = future.result().point
@@ -130,8 +125,9 @@ class AppleDetectionNode(Node):
                 )
                 response.point = point
             else:
-                self.get_logger().warn("ExchangePoint service failed.")
+                self.get_logger().warn("ExchangePoint service returned no result.")
                 response.point = Point(x=0.0, y=0.0, z=0.0)
+
 
             # Optional: draw & save snapshot
             cv2.rectangle(cv_img, (x1i, y1i), (x2i, y2i), (0, 255, 0), 2)
