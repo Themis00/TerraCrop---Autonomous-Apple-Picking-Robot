@@ -582,6 +582,37 @@
         <mimic joint="gripper_joint" multiplier="-1"/>
     </joint>
 
+    <!-- Add the new gripper_center link -->
+  <link name="gripper_center">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.0"/> <!-- This is just a TF frame, so no mass -->
+      <inertia ixx="0" ixy="0" ixz="0" iyy="0" iyz="0" izz="0"/> <!-- No inertia -->
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.001"/> <!-- Small sphere for visualization -->
+      </geometry>
+      <material name="">
+        <color rgba="1 0 0 1"/> <!-- Red color for visualization -->
+      </material>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <sphere radius="0.001"/> <!-- Small sphere for collision -->
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- Add a fixed joint between gripper and gripper_center -->
+  <joint name="gripper_to_center" type="fixed">
+    <parent link="gripper"/>
+    <child link="gripper_center"/>
+    <origin xyz="0 0.005 -0.037" rpy="0 0 0"/> <!-- The position of gripper_center is already defined -->
+  </joint>
+
 
 
 <gazebo>

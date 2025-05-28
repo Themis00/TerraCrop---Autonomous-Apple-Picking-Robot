@@ -5,20 +5,34 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
 
+include_directories(include)
+
 # Find dependencies
 find_package(ament_cmake REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclcpp_action REQUIRED)
-find_package(fsm REQUIRED)  # This brings in the action
+find_package(fsm REQUIRED)
+find_package(std_msgs REQUIRED)
+find_package(orocos_kdl_vendor REQUIRED)
+find_package(kdl_parser REQUIRED)
+find_package(ament_index_cpp REQUIRED)
+find_package(control_msgs REQUIRED)
+find_package(trajectory_msgs REQUIRED)
 
 # Add your executable
-add_executable(arm_controller_node src/arm_controller.cpp)
+add_executable(arm_controller_node src/arm_controller.cpp src/ik_solver.cpp src/simple_gripper_node.cpp)
 
 # Link dependencies
 ament_target_dependencies(arm_controller_node
   rclcpp
   rclcpp_action
   fsm
+  std_msgs
+  orocos_kdl_vendor
+  kdl_parser
+  ament_index_cpp
+  control_msgs
+  trajectory_msgs
 )
 
 # Install the node

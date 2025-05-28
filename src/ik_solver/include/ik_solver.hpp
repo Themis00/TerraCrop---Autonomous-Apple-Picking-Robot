@@ -9,7 +9,7 @@
 #include "kdl/chain.hpp"
 #include "kdl/frames.hpp"
 #include "kdl/jntarray.hpp"
-#include "kdl/chainiksolverpos_lma.hpp"
+#include <kdl/chainiksolverpos_lma.hpp>
 #include "kdl_parser/kdl_parser.hpp"
 #include <ament_index_cpp/get_package_share_directory.hpp> 
 
@@ -32,7 +32,8 @@ private:
 
   KDL::Tree tree_;
   KDL::Chain chain_;
-  std::unique_ptr<KDL::ChainIkSolverPos_LMA> solver_;
+
+  std::unique_ptr<KDL::ChainIkSolverPos> solver_;
 };
 
 #endif // IK_SOLVER_HPP

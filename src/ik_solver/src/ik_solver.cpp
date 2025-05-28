@@ -34,7 +34,7 @@ IkSolver::IkSolver() : Node("ik_solver")
   RCLCPP_INFO(this->get_logger(), "root segment:     %s", tree_.getRootSegment()->first.c_str());
 
   // Get kinematic chain of the arm
-  tree_.getChain("base_link", "gripper", chain_);
+  tree_.getChain("base_link", "gripper_center", chain_);
   RCLCPP_INFO(this->get_logger(), "chain nb joints:  %d", chain_.getNrOfJoints());
 
   // Create IK solver
@@ -89,10 +89,14 @@ void IkSolver::getJointAngles(
   q_init(2) = -0.3;
   q_init(3) = 0.4;
 
-  const KDL::Frame p_in(KDL::Vector(x, y, z));
+  KDL::Vector position(x, y, z);
+  KDL::Rotation rotation = KDL::Rotation::RPY(0.0, 0.0, 0.0);
+  KDL::Frame end_effector_pose(rotation, position);
+  //KDL::Frame pos(position);
+
   KDL::JntArray q_out(chain_.getNrOfJoints());
   
-  solver_->CartToJnt(q_init, p_in, q_out);
+  solver_->CartToJnt(q_init, end_effector_pose, q_out);
 
   shoulder_pan_angle = q_out(0);
   shoulder_lift_angle = q_out(1);
