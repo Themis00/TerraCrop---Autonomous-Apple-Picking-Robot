@@ -11,6 +11,18 @@ Kind regards,
 
 Efthymios, Harm, Nicodemus, Teun
 
+## Launching the Interface
+
+Until now, we have a very basic and naive implementation of the GUI node (`task_gui`). It will handle the whole interface with the farmer, and start/stop the operation of the robot by publishing to the respective topics.
+
+To run the interface, use the command:
+
+```bash
+ros2 run task_gui gui_node
+```
+
+In the naive implementation, you can publish a string (`std_msgs/msg/String`) to the `/status` topic, and inspect how a text label will display it in the main window.
+
 ## Running the FSM
 
 Lorem ipsum dolor sit amet
@@ -54,6 +66,7 @@ It subscribes to the `/apple_detection/bbox_coords` topic, published by the `det
 It publishes the location through the `/point_3D` topic.
 
 To run the node separately, use the following command:
+
 ```bash
 ros2 ros2 run proj_pts_location point_locator --ros-args -p image_transport:=compressedDepth
 ```
