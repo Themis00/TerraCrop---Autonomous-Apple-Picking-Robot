@@ -25,7 +25,25 @@ In the naive implementation, you can publish a string (`std_msgs/msg/String`) to
 
 ## Running the FSM
 
-Lorem ipsum dolor sit amet
+To run the FSM node:
+
+```bash
+ros2 run fsm fsm_node --ros-args --params-file install/fsm/share/fsm/config/fsm_params.yaml
+```
+
+The FSM node will start and wait for a trigger to start, this will eventually be performed through the GUI. For now it can be performed with:
+
+```bash
+ros2 topic pub --once /fsm_trigger std_msgs/msg/String '{data: "start"}'
+```
+
+## Running the Nav2 Stack
+ 
+To run the Nav2 stack:
+
+```bash
+ros2 launch mirte_navigation robot_navigation.launch.py
+```
 
 ## Running the Arm Manipulator separately
 
