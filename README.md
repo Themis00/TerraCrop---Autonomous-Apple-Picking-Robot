@@ -36,3 +36,10 @@ Once these two are set up, we will publish a cartesian coordinate which the ik\_
 ```bash
 ros2 topic pub --once /goal_arm_cartesian_coordinates std_msgs/msg/Float64MultiArray '{data: {0.0, 0.0, 0.5}}'
 ```
+
+## Running the Apple Detector
+
+To run the apple detection node independently, the user needs to launch the `detection_node`:
+
+```bash
+ros2 run detection_3d_apples detection_node
