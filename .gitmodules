@@ -1,0 +1,15 @@
+[submodule "gazebo_grasp_fix"]
+    path = src/gazebo_grasp_fix
+    url = https://github.com/RCPRG-ros-pkg/gazebo-grasp-plugin.git
+
+[submodule "libuvc"]
+    path = src/libuvc
+    url = https://github.com/libuvc/libuvc.git
+
+[submodule "mirte-ros-packages"]
+    path = src/mirte-ros-packages
+    url = git@github.com:mirte-robot/mirte-ros-packages.git
+
+[submodule "ros2_astra_camera"]
+    path = src/ros2_astra_camera
+    url = git@github.com:ArendJan/ros2_astra_camera.git
