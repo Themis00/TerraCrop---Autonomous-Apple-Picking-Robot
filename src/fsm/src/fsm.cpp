@@ -239,7 +239,6 @@ private:
         break;
       }
 
-
       case State::FINE_NAVIGATION: {
         publish_debug("State: FINE_NAVIGATION");
         if (!waiting_on_nav_) {
