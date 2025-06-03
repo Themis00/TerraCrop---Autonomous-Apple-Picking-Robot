@@ -10,7 +10,6 @@
 #include "trajectory_msgs/msg/joint_trajectory.hpp"
 #include "trajectory_msgs/msg/joint_trajectory_point.hpp"
 #include "ik_solver.hpp"
-#include "simple_gripper_node.hpp"
 #include <sensor_msgs/msg/joint_state.hpp>
 #include <unordered_map>
 
