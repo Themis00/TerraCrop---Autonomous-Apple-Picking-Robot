@@ -2,7 +2,7 @@
 #include <sensor_msgs/msg/camera_info.hpp>
 #include <sensor_msgs/msg/image.hpp>
 #include <sensor_msgs/msg/region_of_interest.hpp>
-#include <std_msgs/msg/float32_multi_array.hpp>
+#include <geometry_msgs/msg/point.hpp>
 
 #include <cv_bridge/cv_bridge.h>
 #include <image_transport/image_transport.hpp>
@@ -35,7 +35,7 @@ public:
             "/apple_detection/bbox_coords", 10,
             std::bind(&PointLocator::bboxCallback, this, _1));
 
-        point_pub_ = this->create_publisher<std_msgs::msg::Float32MultiArray>("/point_3D", 10);
+        point_pub_ = this->create_publisher<geometry_msgs::msg::Point>("/point_3D", 10);
     }
 
     void init() {
@@ -48,7 +48,7 @@ private:
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_depth_sub_;
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_color_sub_;
     rclcpp::Subscription<sensor_msgs::msg::RegionOfInterest>::SharedPtr bbox_sub_;
-    rclcpp::Publisher<std_msgs::msg::Float32MultiArray>::SharedPtr point_pub_;
+    rclcpp::Publisher<geometry_msgs::msg::Point>::SharedPtr point_pub_;
     image_transport::Subscriber depth_sub_;
     std::shared_ptr<image_transport::ImageTransport> it_;
 
@@ -59,6 +59,7 @@ private:
     bool got_color_info_ = false;
     bool got_bbox_ = false;
     bool got_depth_ = false;
+    bool wait_for_depth_ = false;
 
     float fx_d_, fy_d_, cx_d_, cy_d_;
     float fx_c_, fy_c_, cx_c_, cy_c_;
@@ -90,13 +91,17 @@ private:
         std::lock_guard<std::mutex> lock(mutex_);
         latest_bbox_ = *msg;
         got_bbox_ = true;
-        //RCLCPP_INFO(get_logger(), "BBox received: x=%u y=%u w=%u h=%u",
-        //            latest_bbox_.x_offset, latest_bbox_.y_offset, latest_bbox_.width, latest_bbox_.height);
-        compute3DPoint();
+        wait_for_depth_ = true;
+        RCLCPP_INFO(get_logger(), "BBox received: x=%u y=%u w=%u h=%u",
+                    latest_bbox_.x_offset, latest_bbox_.y_offset, latest_bbox_.width, latest_bbox_.height);
     }
 
     void depthCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg) {
         std::lock_guard<std::mutex> lock(mutex_);
+
+        if (!wait_for_depth_) {
+            return;
+        }
 
         try {
             cv_bridge::CvImageConstPtr cv_ptr = cv_bridge::toCvShare(msg);
@@ -109,6 +114,7 @@ private:
                 return;
             }
             got_depth_ = true;
+            wait_for_depth_ = false;
             compute3DPoint();
         } catch (cv_bridge::Exception& e) {
             RCLCPP_ERROR(get_logger(), "cv_bridge exception: %s", e.what());
@@ -173,8 +179,10 @@ private:
             float avg_y = sum_y / count;
             float avg_z = sum_z / count;
 
-            std_msgs::msg::Float32MultiArray point_msg;
-            point_msg.data = {avg_x, avg_y, avg_z};
+            geometry_msgs::msg::Point point_msg;
+            point_msg.x = avg_x;
+            point_msg.y = avg_y;
+            point_msg.z = avg_z;
             point_pub_->publish(point_msg);
             RCLCPP_INFO(get_logger(), "Avg 3D point (in color frame): [%.3f, %.3f, %.3f] from %d points", avg_x, avg_y, avg_z, count);
         } else {
