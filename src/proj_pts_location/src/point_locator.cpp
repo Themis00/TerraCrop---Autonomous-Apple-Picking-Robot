@@ -24,11 +24,11 @@ public:
         using std::placeholders::_1;
 
         camera_info_depth_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
-            "/camera/depth/camera_info", 10,
+            "/camera/depth/camera_info", rclcpp::SensorDataQoS(),
             std::bind(&PointLocator::depthCameraInfoCallback, this, _1));
 
         camera_info_color_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
-            "/camera/color/camera_info", 10,
+            "/camera/color/camera_info", rclcpp::SensorDataQoS(),
             std::bind(&PointLocator::colorCameraInfoCallback, this, _1));
 
         bbox_sub_ = this->create_subscription<sensor_msgs::msg::RegionOfInterest>(
