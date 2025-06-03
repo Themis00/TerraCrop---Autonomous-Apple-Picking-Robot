@@ -11,6 +11,7 @@
 #include "tf2_geometry_msgs/tf2_geometry_msgs.hpp"
 #include "std_msgs/msg/string.hpp"
 #include "tf2/LinearMath/Matrix3x3.h"
+#include "geometry_msgs/msg/point.hpp"
 
 #include "fsm/action/move_arm.hpp"
 #include "fsm/srv/get_point.hpp"
@@ -64,7 +65,7 @@ public:
     client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose"); //Client for base navigation
     arm_client_ = rclcpp_action::create_client<MoveArm>(this, "move_arm");            //Client for arm manipulation
     point_client_ = this->create_client<fsm::srv::GetPoint>("get_point");
-
+    
     timer_ = this->create_wall_timer(1s, std::bind(&FSM::loop, this));
 
     debug_pub_ = this->create_publisher<std_msgs::msg::String>("fsm_debug", 10);
@@ -92,19 +93,23 @@ private:
   double basket_y_ = 0.0;
   double basket_qz_ = 0.0;
   double basket_qw_ = 0.0;
+
   bool start_received_ = false; //Trigger to start the process
   bool waiting_on_nav_ = false;
   bool waiting_on_arm_ = false;
   bool waiting_for_point_ = false;
-  
-  geometry_msgs::msg::Point target_apple_point_;
+  bool apple_detected_ = false;
 
-  rclcpp_action::Client<MoveArm>::SharedPtr arm_client_; //Arm Manipulation
-  rclcpp_action::Client<NavigateToPose>::SharedPtr client_; //Base Navigation
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_; //For start signal
+  rclcpp_action::Client<MoveArm>::SharedPtr arm_client_;
+  rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
+  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
-  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_; //For debug messages
-  rclcpp::Client<fsm::srv::GetPoint>::SharedPtr point_client_; //For getting apple location
+  rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_;
+  rclcpp::Client<fsm::srv::GetPoint>::SharedPtr point_client_;
+
+  rclcpp::Subscription<geometry_msgs::msg::Point>::SharedPtr point3d_sub_;
+
+  geometry_msgs::msg::Point target_apple_point_;
 
   void loop()
   {
@@ -133,36 +138,10 @@ private:
         if (start_received_) {
           start_received_ = false;
           current_tree_index_ = 0;
-          state_ = State::NAVIGATING;
+          state_ = State::SCAN_TREE;
         }
         break;
       }
-
-      // case State::NAVIGATING: {
-      //   publish_debug("State: NAVIGATING");
-      //   if (!waiting_on_nav_) {
-      //     if (current_tree_index_ < tree_poses_.size()) {
-      //       const auto & tree = tree_poses_[current_tree_index_];
-      //       publish_debug("Navigating to scan " + tree.name);
-
-      //       const double offset = 1.0;
-      //       double goal_yaw = tree.yaw + M_PI;
-      //       if (goal_yaw > M_PI) goal_yaw -= 2 * M_PI;
-
-      //       double goal_x = tree.x - offset * std::cos(goal_yaw);
-      //       double goal_y = tree.y - offset * std::sin(goal_yaw);
-
-      //       send_goal(goal_x, goal_y, goal_yaw, [this]() {
-      //         state_ = State::SCAN_TREE;
-      //       });
-      //       waiting_on_nav_ = true;
-      //     } else {
-      //       publish_debug("All trees processed. Going to REST.");
-      //       state_ = State::REST;
-      //     }
-      //   }
-      //   break;
-      // }
 
       case State::NAVIGATING: {
         publish_debug("State: NAVIGATING");
@@ -210,7 +189,7 @@ private:
         publish_debug("State: SCAN_TREE");
 
         if (waiting_for_point_) {
-          // Already waiting for response, just wait here
+          // Waiting for service response
           break;
         }
 
@@ -228,18 +207,38 @@ private:
             waiting_for_point_ = false;
 
             auto response = future.get();
-            target_apple_point_ = response->point;
 
-            publish_debug("Got 3D point: x=" + std::to_string(target_apple_point_.x) +
-                          ", y=" + std::to_string(target_apple_point_.y) +
-                          ", z=" + std::to_string(target_apple_point_.z));
+            if (response->success) {
+              publish_debug("GetPoint service succeeded, subscribing to /point_3D");
 
-            state_ = State::FINE_NAVIGATION;
+              if (!point3d_sub_) {
+                // Subscribe to /point_3D topic to receive the point
+                point3d_sub_ = this->create_subscription<geometry_msgs::msg::Point>(
+                  "/point_3D", 10,
+                  [this](const geometry_msgs::msg::Point::SharedPtr msg) {
+                    publish_debug("Received 3D point from /point_3D: x=" + std::to_string(msg->x) +
+                                  ", y=" + std::to_string(msg->y) +
+                                  ", z=" + std::to_string(msg->z));
+
+                    target_apple_point_ = *msg;  // Save the point
+
+                    // Unsubscribe after receiving the point once
+                    point3d_sub_.reset();
+
+                    // Move to next state
+                    state_ = State::REST;
+                  });
+              }
+            } else {
+              publish_debug("GetPoint service failed.");
+              state_ = State::REST;  // or retry as needed
+            }
           }
         );
 
         break;
       }
+
 
       case State::FINE_NAVIGATION: {
         publish_debug("State: FINE_NAVIGATION");
@@ -432,45 +431,6 @@ private:
   debug_pub_->publish(debug_msg);
   }
 
-  // void send_arm_goal(double x, double y, double z, bool home, std::function<void()> on_success)
-  // {
-  //   if (!arm_client_->wait_for_action_server(2s)) {
-  //     publish_debug("Arm action server not available.");
-  //     state_ = State::REST;
-  //     return;
-  //   }
-
-  //   auto goal_msg = MoveArm::Goal();
-  //   goal_msg.x = x;
-  //   goal_msg.y = y;
-  //   goal_msg.z = z;
-  //   goal_msg.home = home;
-
-  //   publish_debug("Sending arm goal: x=" + std::to_string(x) + ", y=" + std::to_string(y) +
-  //             ", z=" + std::to_string(z) + ", home=" + std::string(home ? "true" : "false"));
-
-  //   auto options = rclcpp_action::Client<MoveArm>::SendGoalOptions();
-
-  //   options.feedback_callback = [this](ArmGoalHandle::SharedPtr,
-  //                                     const std::shared_ptr<const MoveArm::Feedback> feedback) {
-  //     publish_debug("Arm feedback: " + feedback->status);
-  //   };
-
-  //   options.result_callback = [this](const ArmGoalHandle::WrappedResult & result) {
-  //     if (result.code == rclcpp_action::ResultCode::SUCCEEDED && result.result->success) {
-  //       publish_debug("Arm movement succeeded: " + result.result->message);
-  //       state_ = State::GRASP_APPLE;
-  //     } else {
-  //       publish_debug("Arm movement failed: " + result.result->message);
-  //       state_ = State::REST;
-  //     }
-  //     waiting_on_arm_ = false;
-  //   };
-
-  //   arm_client_->async_send_goal(goal_msg, options);
-  //   waiting_on_arm_ = true;
-  // }
-
   void send_arm_goal(double x, double y, double z, bool home, std::function<void()> on_success)
   {
     if (!arm_client_->wait_for_action_server(2s)) {
@@ -509,43 +469,6 @@ private:
     arm_client_->async_send_goal(goal_msg, options);
     waiting_on_arm_ = true;
   }
-
-  // void load_goals()
-  // {
-  //   const std::vector<std::string> tree_names = {"tree_pose1", "tree_pose2", "tree_pose3"};
-
-  //   for (const auto & name : tree_names) {
-  //     std::vector<double> pose_vec;
-  //     if (this->get_parameter(name, pose_vec)) {
-  //       if (pose_vec.size() == 3) {
-  //         tree_poses_.push_back({name, pose_vec[0], pose_vec[1], pose_vec[2]});
-  //         publish_debug("Loaded " + name + ": x=" + std::to_string(pose_vec[0]) +
-  //                       ", y=" + std::to_string(pose_vec[1]) +
-  //                       ", yaw=" + std::to_string(pose_vec[2]));
-  //       } else {
-  //         publish_debug("Invalid " + name + ": needs exactly 3 elements.");
-  //       }
-  //     } else {
-  //       publish_debug("Parameter " + name + " not found.");
-  //     }
-  //   }
-
-  //   std::vector<double> basket_vec;
-  //   if (this->get_parameter("basket", basket_vec)) {
-  //     if (basket_vec.size() == 3) {
-  //       basket_x_ = basket_vec[0];
-  //       basket_y_ = basket_vec[1];
-  //       basket_yaw_ = basket_vec[2];
-  //       publish_debug("Loaded basket position: x=" + std::to_string(basket_x_) +
-  //                     ", y=" + std::to_string(basket_y_) +
-  //                     ", yaw=" + std::to_string(basket_yaw_));
-  //     } else {
-  //       publish_debug("Invalid basket: needs exactly 3 elements (x, y, yaw).");
-  //     }
-  //   } else {
-  //     publish_debug("Parameter basket not found.");
-  //   }
-  // }
 
   void load_goals()
   {
