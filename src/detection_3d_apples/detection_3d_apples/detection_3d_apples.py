@@ -12,6 +12,7 @@ import os
 import numpy as np
 import cv2
 from datetime import datetime
+from rclpy.qos import QoSProfile, QoSReliabilityPolicy
 
 
 class AppleDetectionNode(Node):
@@ -21,13 +22,18 @@ class AppleDetectionNode(Node):
         self.last_image = None
         self.image_received = False
 
+
+        qos_profile = QoSProfile(depth=10)
+        qos_profile.reliability = QoSReliabilityPolicy.BEST_EFFORT
+
         # Subscribe to camera image stream
         self.create_subscription(
             CompressedImage,
             '/camera/color/image_raw/compressed',
             self.listener_callback_rgb,
-            10
+            qos_profile
         )
+
 
         # Publisher for ROI
         self.bbox_pub = self.create_publisher(
@@ -67,6 +73,7 @@ class AppleDetectionNode(Node):
             self.get_logger().error(f"Image callback error: {e}")
 
     def handle_get_point(self, request, response):
+        self.get_logger().info("Received a service request on 'get_point'")
         if self.last_image is None:
             self.get_logger().warn("No image received.")
             response.success = False
