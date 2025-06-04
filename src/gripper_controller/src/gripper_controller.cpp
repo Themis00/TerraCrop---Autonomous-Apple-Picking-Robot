@@ -1,16 +1,13 @@
 #include <memory>
 #include <string>
-#include <mutex>
-#include <chrono>
-#include <unordered_map>
 
 #include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
+#include "control_msgs/action/gripper_command.hpp"
 #include "std_srvs/srv/set_bool.hpp"
-#include "trajectory_msgs/msg/joint_trajectory.hpp"
-#include "trajectory_msgs/msg/joint_trajectory_point.hpp"
-#include "sensor_msgs/msg/joint_state.hpp"
 
-using namespace std::chrono_literals;
+using GripperCommand = control_msgs::action::GripperCommand;
+using GoalHandleGripperCommand = rclcpp_action::ClientGoalHandle<GripperCommand>;
 using SetBool = std_srvs::srv::SetBool;
 
 class GripperControllerNode : public rclcpp::Node
@@ -19,12 +16,13 @@ public:
   GripperControllerNode()
   : Node("gripper_controller_node")
   {
-    joint_trajectory_pub_ = this->create_publisher<trajectory_msgs::msg::JointTrajectory>(
-      "/mirte_master_gripper_controller/joint_trajectory", 10);
+    gripper_action_client_ = rclcpp_action::create_client<GripperCommand>(
+      this, "/mirte_master_gripper_controller/gripper_cmd");
 
-    joint_state_sub_ = this->create_subscription<sensor_msgs::msg::JointState>(
-      "/joint_states", 10,
-      std::bind(&GripperControllerNode::joint_state_callback, this, std::placeholders::_1));
+    // Wait for action server in a separate thread to avoid blocking
+    while (!gripper_action_client_->wait_for_action_server(std::chrono::seconds(2))) {
+      RCLCPP_WARN(this->get_logger(), "Waiting for gripper action server...");
+    }
 
     gripper_service_ = this->create_service<SetBool>(
       "toggle_gripper",
@@ -35,78 +33,44 @@ public:
   }
 
 private:
-  rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr joint_trajectory_pub_;
-  rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_state_sub_;
+  rclcpp_action::Client<GripperCommand>::SharedPtr gripper_action_client_;
   rclcpp::Service<SetBool>::SharedPtr gripper_service_;
-
-  std::mutex mutex_;
-  std::unordered_map<std::string, double> current_joint_positions_;
-
-  void joint_state_callback(const sensor_msgs::msg::JointState::SharedPtr msg)
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    for (size_t i = 0; i < msg->name.size(); ++i)
-    {
-      if (msg->name[i] == "gripper_joint" && i < msg->position.size())
-      {
-        current_joint_positions_["gripper_joint"] = msg->position[i];
-      }
-    }
-  }
-
-  double get_current_gripper_position()
-  {
-    std::lock_guard<std::mutex> lock(mutex_);
-    if (current_joint_positions_.count("gripper_joint"))
-      return current_joint_positions_["gripper_joint"];
-    return std::numeric_limits<double>::quiet_NaN();
-  }
 
   void handle_gripper_request(
     const std::shared_ptr<SetBool::Request> request,
     std::shared_ptr<SetBool::Response> response)
   {
-    double target_position = request->data ? 0.1 : -0.1;
-    constexpr double tolerance = 0.02;
-    constexpr auto timeout = 5s;
+    double position = request->data ? 0.1 : -0.1;
 
-    // Publish trajectory command
-    trajectory_msgs::msg::JointTrajectory traj_msg;
-    traj_msg.joint_names.push_back("gripper_joint");
+    auto goal_msg = GripperCommand::Goal();
+    goal_msg.command.position = position;
 
-    trajectory_msgs::msg::JointTrajectoryPoint point;
-    point.positions.push_back(target_position);
-    point.time_from_start = rclcpp::Duration(3s);
+    RCLCPP_INFO(this->get_logger(), "Sending gripper command with position: %.2f", position);
 
-    traj_msg.points.push_back(point);
+    // Setup send goal options with callbacks
+    auto send_goal_options = rclcpp_action::Client<GripperCommand>::SendGoalOptions();
 
-    joint_trajectory_pub_->publish(traj_msg);
-
-    RCLCPP_INFO(this->get_logger(), "Published gripper joint trajectory to position: %.3f", target_position);
-
-    // Wait for the gripper to reach position
-    auto start_time = this->now();
-    rclcpp::Rate rate(10);
-    while ((this->now() - start_time) < timeout)
-    {
-      double current_pos = get_current_gripper_position();
-      if (!std::isnan(current_pos))
-      {
-        double error = std::abs(current_pos - target_position);
-        if (error < tolerance)
-        {
-          response->success = true;
-          response->message = "Gripper reached target position.";
-          RCLCPP_INFO(this->get_logger(), "%s", response->message.c_str());
-          return;
+    send_goal_options.result_callback =
+      [this, response](const GoalHandleGripperCommand::WrappedResult & result) {
+        if (result.code == rclcpp_action::ResultCode::SUCCEEDED) {
+          bool reached = result.result->reached_goal;
+          if (reached) {
+            RCLCPP_INFO(this->get_logger(), "Gripper reached goal position.");
+            response->success = true;
+            response->message = "Gripper reached goal position.";
+          } else {
+            RCLCPP_WARN(this->get_logger(), "Gripper did not reach goal position.");
+            response->success = false;
+            response->message = "Gripper did NOT reach goal position.";
+          }
+        } else {
+          RCLCPP_ERROR(this->get_logger(), "Gripper action failed.");
+          response->success = false;
+          response->message = "Gripper action failed.";
         }
-      }
-      rate.sleep();
-    }
+      };
 
-    response->success = false;
-    response->message = "Timed out waiting for gripper to reach target position.";
-    RCLCPP_WARN(this->get_logger(), "%s", response->message.c_str());
+    gripper_action_client_->async_send_goal(goal_msg, send_goal_options);
   }
 };
 

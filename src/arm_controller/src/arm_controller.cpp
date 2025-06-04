@@ -52,7 +52,6 @@ private:
     rclcpp_action::Server<MoveArm>::SharedPtr action_server_;
     rclcpp::Publisher<trajectory_msgs::msg::JointTrajectory>::SharedPtr joint_trajectory_pub_;
     rclcpp::Subscription<sensor_msgs::msg::JointState>::SharedPtr joint_state_subscription_;
-    SimpleGripper gripper_;
 
     // Feedback object to send to the client
     std::shared_ptr<MoveArm::Feedback> feedback_;
