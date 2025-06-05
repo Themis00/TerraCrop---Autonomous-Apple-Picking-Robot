@@ -1,9 +1,8 @@
 #include <memory>
 #include <string>
-#include <mutex>
-#include <future>
 #include <chrono>
 #include <cmath>
+#include <atomic>
 
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
@@ -12,7 +11,6 @@
 #include "mirte_msgs/msg/servo_position.hpp"
 
 using GripperCommand = control_msgs::action::GripperCommand;
-using GoalHandleGripperCommand = rclcpp_action::ClientGoalHandle<GripperCommand>;
 using SetBool = std_srvs::srv::SetBool;
 using ServoPosition = mirte_msgs::msg::ServoPosition;
 using namespace std::chrono_literals;
@@ -46,23 +44,16 @@ private:
   rclcpp_action::Client<GripperCommand>::SharedPtr gripper_action_client_;
   rclcpp::Service<SetBool>::SharedPtr gripper_service_;
   rclcpp::Subscription<ServoPosition>::SharedPtr gripper_position_sub_;
+  std::atomic<double> latest_gripper_position_{0.0};
 
-  double latest_gripper_position_ = 0.0;
-  std::mutex position_mutex_;
+  rclcpp::TimerBase::SharedPtr monitor_timer_;
+  double target_position_;
+  rclcpp::Time goal_start_time_;
+  rclcpp::Duration timeout_ = rclcpp::Duration::from_seconds(10.0);
 
   void gripper_position_callback(const ServoPosition::SharedPtr msg)
   {
-    std::lock_guard<std::mutex> lock(position_mutex_);
-    latest_gripper_position_ = msg->angle;
-  }
-
-  bool is_gripper_at_position(double target_pos, double tolerance = 0.05)
-  {
-    RCLCPP_INFO(this->get_logger(), "Checking gripper position");
-    std::lock_guard<std::mutex> lock(position_mutex_);
-    double actual_pos = latest_gripper_position_;
-    RCLCPP_INFO(this->get_logger(), "Actual pos: %.2f, Goal pos: %.2f", actual_pos, target_pos);
-    return std::abs(actual_pos - target_pos) <= tolerance;
+    latest_gripper_position_.store(msg->angle);
   }
 
   void handle_gripper_request(
@@ -71,32 +62,39 @@ private:
   {
     double open = 0.0;
     double close = -0.3;
-    double target_position = request->data ? open : close;
+    target_position_ = request->data ? open : close;
 
+    // Send the command
     auto goal_msg = GripperCommand::Goal();
-    goal_msg.command.position = target_position;
+    goal_msg.command.position = target_position_;
+    RCLCPP_INFO(this->get_logger(), "Sending gripper command with position: %.2f", target_position_);
+    gripper_action_client_->async_send_goal(goal_msg);
 
-    RCLCPP_INFO(this->get_logger(), "Sending gripper command with position: %.2f", target_position);
+    // Respond immediately (SetBool requires sync response)
+    response->success = true;
+    response->message = "Gripper command sent. Monitoring in background.";
 
-    gripper_action_client_->async_send_goal(goal_msg);  // no need to wait
+    // Start background monitor timer
+    goal_start_time_ = this->now();
+    monitor_timer_ = this->create_wall_timer(
+      100ms,
+      std::bind(&GripperControllerNode::check_gripper_progress, this));
+  }
 
-    auto start_time = this->now();
-    rclcpp::Rate rate(10);  // 10 Hz
-    rclcpp::Duration timeout = rclcpp::Duration::from_seconds(10.0);
+  void check_gripper_progress()
+  {
+    double actual_pos = latest_gripper_position_.load();
+    double error = std::abs(actual_pos - target_position_);
 
-    while (rclcpp::ok() && (this->now() - start_time) < timeout) {
-      if (is_gripper_at_position(target_position)) {
-        RCLCPP_INFO(this->get_logger(), "Gripper reached target position.");
-        response->success = true;
-        response->message = "Gripper reached target position.";
-        return;
-      }
-      rate.sleep();
+    RCLCPP_INFO(this->get_logger(), "Checking gripper position. Actual: %.2f, Target: %.2f", actual_pos, target_position_);
+
+    if (error <= 0.05) {
+      monitor_timer_->cancel();
+      RCLCPP_INFO(this->get_logger(), "Gripper reached target position.");
+    } else if ((this->now() - goal_start_time_) > timeout_) {
+      monitor_timer_->cancel();
+      RCLCPP_WARN(this->get_logger(), "Gripper did not reach target position in time.");
     }
-
-    RCLCPP_WARN(this->get_logger(), "Gripper did not reach target position in time.");
-    response->success = false;
-    response->message = "Gripper did not reach target position.";
   }
 };
 
@@ -104,9 +102,7 @@ int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
   auto node = std::make_shared<GripperControllerNode>();
-  rclcpp::executors::MultiThreadedExecutor executor;
-  executor.add_node(node);
-  executor.spin();
+  rclcpp::spin(node);
   rclcpp::shutdown();
   return 0;
 }
