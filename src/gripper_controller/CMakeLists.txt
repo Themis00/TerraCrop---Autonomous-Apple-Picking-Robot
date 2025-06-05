@@ -13,6 +13,7 @@ find_package(control_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(trajectory_msgs REQUIRED)
+find_package(mirte_msgs REQUIRED)
 
 # Executable
 add_executable(gripper_controller_node src/gripper_controller.cpp)
@@ -24,6 +25,7 @@ ament_target_dependencies(gripper_controller_node
   std_srvs
   sensor_msgs
   trajectory_msgs
+  mirte_msgs
 )
 
 # Installation
