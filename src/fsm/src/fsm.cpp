@@ -12,6 +12,7 @@
 #include "std_msgs/msg/string.hpp"
 #include "tf2/LinearMath/Matrix3x3.h"
 #include "geometry_msgs/msg/point.hpp"
+#include "std_srvs/srv/set_bool.hpp"
 
 #include "fsm/action/move_arm.hpp"
 #include "fsm/srv/get_point.hpp"
@@ -64,7 +65,8 @@ public:
 
     client_ = rclcpp_action::create_client<NavigateToPose>(this, "navigate_to_pose"); //Client for base navigation
     arm_client_ = rclcpp_action::create_client<MoveArm>(this, "move_arm");            //Client for arm manipulation
-    point_client_ = this->create_client<fsm::srv::GetPoint>("get_point");
+    point_client_ = this->create_client<fsm::srv::GetPoint>("get_point"); //Client to request detection from Harm
+    gripper_client_ = this->create_client<std_srvs::srv::SetBool>("toggle_gripper"); //Client to open or close gripper.
     
     timer_ = this->create_wall_timer(1s, std::bind(&FSM::loop, this));
 
@@ -99,6 +101,7 @@ private:
   bool waiting_on_arm_ = false;
   bool waiting_for_point_ = false;
   bool apple_detected_ = false;
+  bool waiting_on_gripper_ = false;
 
   rclcpp_action::Client<MoveArm>::SharedPtr arm_client_;
   rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
@@ -106,6 +109,7 @@ private:
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_;
   rclcpp::Client<fsm::srv::GetPoint>::SharedPtr point_client_;
+  rclcpp::Client<std_srvs::srv::SetBool>::SharedPtr gripper_client_;
 
   rclcpp::Subscription<geometry_msgs::msg::Point>::SharedPtr point3d_sub_;
 
@@ -173,7 +177,7 @@ private:
 
             // Send goal with the ORIGINAL orientation (not rotated)
             send_goal(goal_x, goal_y, q_rotated.z(), q_rotated.w(), [this]() {
-              state_ = State::GOTO_BASKET;
+              state_ = State::SCAN_TREE;
             });
 
             waiting_on_nav_ = true;
@@ -184,12 +188,12 @@ private:
         }
         break;
       }
-
+      
       case State::SCAN_TREE: {
         publish_debug("State: SCAN_TREE");
 
         if (waiting_for_point_) {
-          // Waiting for service response
+          // Waiting for service or point message
           break;
         }
 
@@ -204,15 +208,12 @@ private:
         point_client_->async_send_request(
           request,
           [this](rclcpp::Client<fsm::srv::GetPoint>::SharedFuture future) {
-            waiting_for_point_ = false;
-
             auto response = future.get();
 
             if (response->success) {
               publish_debug("GetPoint service succeeded, subscribing to /point_3D");
 
               if (!point3d_sub_) {
-                // Subscribe to /point_3D topic to receive the point
                 point3d_sub_ = this->create_subscription<geometry_msgs::msg::Point>(
                   "/point_3D", 10,
                   [this](const geometry_msgs::msg::Point::SharedPtr msg) {
@@ -222,22 +223,78 @@ private:
 
                     target_apple_point_ = *msg;  // Save the point
 
-                    // Unsubscribe after receiving the point once
+                    // Cleanup
                     point3d_sub_.reset();
+                    waiting_for_point_ = false;
 
                     // Move to next state
-                    state_ = State::REST;
+                    state_ = State::FINE_NAVIGATION;
                   });
               }
             } else {
               publish_debug("GetPoint service failed.");
-              state_ = State::REST;  // or retry as needed
+              waiting_for_point_ = false;
+              state_ = State::REST;  // or retry
             }
           }
         );
 
         break;
       }
+
+      // case State::SCAN_TREE: {
+      //   publish_debug("State: SCAN_TREE");
+
+      //   if (waiting_for_point_) {
+      //     // Waiting for service response
+      //     break;
+      //   }
+
+      //   if (!point_client_->wait_for_service(1s)) {
+      //     publish_debug("Waiting for get_point service...");
+      //     break;
+      //   }
+
+      //   auto request = std::make_shared<fsm::srv::GetPoint::Request>();
+      //   waiting_for_point_ = true;
+
+      //   point_client_->async_send_request(
+      //     request,
+      //     [this](rclcpp::Client<fsm::srv::GetPoint>::SharedFuture future) {
+      //       waiting_for_point_ = false;
+
+      //       auto response = future.get();
+
+      //       if (response->success) {
+      //         publish_debug("GetPoint service succeeded, subscribing to /point_3D");
+
+      //         if (!point3d_sub_) {
+      //           // Subscribe to /point_3D topic to receive the point
+      //           point3d_sub_ = this->create_subscription<geometry_msgs::msg::Point>(
+      //             "/point_3D", 10,
+      //             [this](const geometry_msgs::msg::Point::SharedPtr msg) {
+      //               publish_debug("Received 3D point from /point_3D: x=" + std::to_string(msg->x) +
+      //                             ", y=" + std::to_string(msg->y) +
+      //                             ", z=" + std::to_string(msg->z));
+
+      //               target_apple_point_ = *msg;  // Save the point
+
+      //               // Unsubscribe after receiving the point once
+      //               point3d_sub_.reset();
+
+      //               // Move to next state
+      //               state_ = State::FINE_NAVIGATION;
+      //             });
+      //         }
+      //       } else {
+      //         publish_debug("GetPoint service failed.");
+      //         state_ = State::REST;  // or retry as needed
+      //       }
+      //     }
+      //   );
+
+      //   break;
+      // }
 
       case State::FINE_NAVIGATION: {
         publish_debug("State: FINE_NAVIGATION");
@@ -294,10 +351,16 @@ private:
 
       case State::GRASP_APPLE: {
         publish_debug("State: GRASP_APPLE");
-        // TODO: Trigger gripper action
-        state_ = State::HOME_ARM_1;
+        if (!waiting_on_gripper_) {
+          waiting_on_gripper_ = true;
+          trigger_gripper(true, [this]() {
+            waiting_on_gripper_ = false;
+            state_ = State::HOME_ARM_1;
+          });
+        }
         break;
       }
+      
 
       case State::HOME_ARM_1: {
         publish_debug("State: HOME_ARM_1");
@@ -360,8 +423,13 @@ private:
 
       case State::RELEASE_APPLE: {
         publish_debug("State: RELEASE_APPLE");
-        // TODO: Trigger gripper action
-        state_ = State::HOME_ARM_2;
+        if (!waiting_on_gripper_) {
+          waiting_on_gripper_ = true;
+          trigger_gripper(false, [this]() {
+            waiting_on_gripper_ = false;
+            state_ = State::HOME_ARM_2;
+          });
+        }
         break;
       }
 
@@ -508,6 +576,35 @@ private:
       publish_debug("Parameter basket not found.");
     }
   }
+
+  void trigger_gripper(bool close, std::function<void()> on_done)
+  {
+    if (!gripper_client_->wait_for_service(1s)) {
+      publish_debug("Gripper service not available.");
+      state_ = State::REST;
+      return;
+    }
+
+    auto request = std::make_shared<std_srvs::srv::SetBool::Request>();
+    request->data = close;
+
+    publish_debug(std::string("Sending gripper command: ") + (close ? "CLOSE" : "OPEN"));
+
+    gripper_client_->async_send_request(
+      request,
+      [this, close, on_done](rclcpp::Client<std_srvs::srv::SetBool>::SharedFuture future) {
+        auto response = future.get();
+        if (response->success) {
+          publish_debug(std::string("Gripper ") + (close ? "closed" : "opened") + " successfully.");
+          on_done();
+        } else {
+          publish_debug("Gripper action failed");
+          state_ = State::REST;
+        }
+      }
+    );
+  }
+
 
 };
 

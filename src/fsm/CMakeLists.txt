@@ -18,6 +18,7 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(std_msgs REQUIRED) 
 find_package(rosidl_default_generators REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(std_srvs REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
   "action/MoveArm.action"
@@ -38,6 +39,7 @@ ament_target_dependencies(fsm_node
   tf2_geometry_msgs
   std_msgs
   sensor_msgs
+  std_srvs
 )
 
 rosidl_get_typesupport_target(cpp_typesupport_target
