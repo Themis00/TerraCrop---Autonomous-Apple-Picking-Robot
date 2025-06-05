@@ -119,13 +119,13 @@ private:
             }
             got_depth_ = true;
             wait_for_depth_ = false;
-            compute3DPoint();
+            compute3DPoint(msg->header.stamp);
         } catch (cv_bridge::Exception& e) {
             RCLCPP_ERROR(get_logger(), "cv_bridge exception: %s", e.what());
         }
     }
 
-    void compute3DPoint() {
+    void compute3DPoint(const rclcpp::Time& depth_stamp) {
         if (!(got_depth_info_ && got_color_info_ && got_depth_ && got_bbox_)) return;
 
         geometry_msgs::msg::TransformStamped transform;
@@ -184,6 +184,8 @@ private:
             float avg_z = (sum_z / count) - 0.02;
 
             geometry_msgs::msg::PointStamped point_msg_color_cam;
+            point_msg_color_cam.header.frame_id = "camera_color_optical_frame";  
+            point_msg_color_cam.header.stamp = depth_stamp;
             point_msg_color_cam.point.x = avg_x;
             point_msg_color_cam.point.y = avg_y;
             point_msg_color_cam.point.z = avg_z;
@@ -200,7 +202,6 @@ private:
 
             visualization_msgs::msg::Marker marker;
             marker.header.frame_id = "map";
-            marker.header.stamp = this->now();
             marker.ns = "points";
             marker.id = 0;
             marker.type = visualization_msgs::msg::Marker::SPHERE;
