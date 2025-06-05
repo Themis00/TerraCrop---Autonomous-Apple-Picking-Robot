@@ -18,10 +18,11 @@ find_package(tf2_geometry_msgs REQUIRED)
 find_package(cv_bridge REQUIRED)
 find_package(image_transport REQUIRED)
 find_package(image_geometry REQUIRED)
+find_package(visualization_msgs REQUIRED)
 
 add_executable(point_locator src/point_locator.cpp)
 ament_target_dependencies(point_locator
-  rclcpp sensor_msgs std_msgs geometry_msgs tf2 tf2_ros tf2_geometry_msgs image_geometry cv_bridge image_transport
+  rclcpp sensor_msgs std_msgs geometry_msgs tf2 tf2_ros tf2_geometry_msgs image_geometry cv_bridge image_transport visualization_msgs
 )
 
 install(TARGETS
