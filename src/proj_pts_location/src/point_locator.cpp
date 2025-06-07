@@ -191,10 +191,19 @@ private:
             point_msg_color_cam.point.z = avg_z;
             
             geometry_msgs::msg::PointStamped point_msg_map;
-            try {
-                point_msg_map = tf_buffer_.transform(point_msg_color_cam, "map", tf2::durationFromSec(0.1));
-            } catch (tf2::TransformException &ex) {
-                RCLCPP_WARN(get_logger(), "Could not transform point to map frame: %s", ex.what());
+            
+            if (tf_buffer_.canTransform("map",
+                                        point_msg_color_cam.header.frame_id,
+                                        point_msg_color_cam.header.stamp,
+                                        tf2::durationFromSec(5.0))) {
+                try {
+                    point_msg_map = tf_buffer_.transform(point_msg_color_cam, "map");
+                } catch (tf2::TransformException &ex) {
+                    RCLCPP_WARN(get_logger(), "Transform failed: %s", ex.what());
+                    return;
+                }
+            } else {
+                RCLCPP_WARN(get_logger(), "Transform to 'map' not available");
                 return;
             }
 
