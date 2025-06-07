@@ -16,6 +16,7 @@
 
 #include "fsm/action/move_arm.hpp"
 #include "fsm/srv/get_point.hpp"
+#include "fsm/srv/send_state.hpp"
 
 using namespace std::chrono_literals;
 
@@ -38,7 +39,7 @@ public:
   using ArmGoalHandle = rclcpp_action::ClientGoalHandle<MoveArm>;
 
   enum class State {
-    CONNECTING,
+    // CONNECTING,
     REST,
     NAVIGATING,
     SCAN_TREE,
@@ -72,23 +73,17 @@ public:
 
     debug_pub_ = this->create_publisher<std_msgs::msg::String>("fsm_debug", 10);
 
+    send_state_service_ = this->create_service<fsm::srv::SendState>(
+    "send_state", std::bind(&FSM::handle_send_state, this, std::placeholders::_1, std::placeholders::_2));
+
     load_goals();
 
-    start_sub_ = this->create_subscription<std_msgs::msg::String>(
-      "fsm_trigger", 10,
-      [this](const std_msgs::msg::String::SharedPtr msg) {
-        if (msg->data == "start") {
-          start_received_ = true;
-          publish_debug("Trigger received: starting navigation.");
-        }
-      }
-    );
   }
 
 private:
   State state_;
-  int retry_count_ = 0;
-  const int max_retries_ = 10;
+  // int retry_count_ = 0;
+  // const int max_retries_ = 10;
   size_t current_tree_index_ = 0;
   std::vector<TreePose> tree_poses_;
   double basket_x_ = 0.0;
@@ -96,16 +91,13 @@ private:
   double basket_qz_ = 0.0;
   double basket_qw_ = 0.0;
 
-  bool start_received_ = false; //Trigger to start the process
   bool waiting_on_nav_ = false;
   bool waiting_on_arm_ = false;
   bool waiting_for_point_ = false;
-  bool apple_detected_ = false;
   bool waiting_on_gripper_ = false;
 
   rclcpp_action::Client<MoveArm>::SharedPtr arm_client_;
   rclcpp_action::Client<NavigateToPose>::SharedPtr client_;
-  rclcpp::Subscription<std_msgs::msg::String>::SharedPtr start_sub_;
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr debug_pub_;
   rclcpp::Client<fsm::srv::GetPoint>::SharedPtr point_client_;
@@ -113,37 +105,54 @@ private:
 
   rclcpp::Subscription<geometry_msgs::msg::Point>::SharedPtr point3d_sub_;
 
+  rclcpp::Service<fsm::srv::SendState>::SharedPtr send_state_service_;
+
   geometry_msgs::msg::Point target_apple_point_;
 
   void loop()
   {
     switch (state_) {
-      case State::CONNECTING: {
-        publish_debug("State: CONNECTING");
+      // case State::CONNECTING: {
+      //   publish_debug("State: CONNECTING");
 
-        // Check both action servers
-        bool nav_ready = client_->wait_for_action_server(2s);
-        bool arm_ready = arm_client_->wait_for_action_server(2s);
+      //   // Check both action servers
+      //   bool nav_ready = client_->wait_for_action_server(2s);
+      //   bool arm_ready = arm_client_->wait_for_action_server(2s);
 
-        if (nav_ready && arm_ready) {
-          publish_debug("Connected to action servers.");
-          state_ = State::REST;
-        } else if (++retry_count_ >= max_retries_) {
-          publish_debug("Failed to connect to one or more action servers. Moving to REST.");
-          state_ = State::REST;
-        } else {
-          publish_debug("Waiting for action servers...");
-        }
-        break;
-      }
+      //   if (nav_ready && arm_ready) {
+      //     publish_debug("Connected to action servers.");
+      //     state_ = State::REST;
+      //   } else if (++retry_count_ >= max_retries_) {
+      //     publish_debug("Failed to connect to one or more action servers. Moving to REST.");
+      //     state_ = State::REST;
+      //   } else {
+      //     publish_debug("Waiting for action servers...");
+      //   }
+      //   break;
+      // }
 
       case State::REST: {
         publish_debug("State: REST");
-        if (start_received_) {
-          start_received_ = false;
-          current_tree_index_ = 0;
-          state_ = State::SCAN_TREE;
+          // 1. Cancel any ongoing navigation goals
+        if (client_ && waiting_on_nav_) {
+          auto cancel_future = client_->async_cancel_all_goals();
+          // Optionally handle cancel result with a callback or wait for it
+          waiting_on_nav_ = false;
+          publish_debug("Cancelled navigation goals.");
         }
+
+        // 2. Cancel any ongoing arm goals
+        if (arm_client_ && waiting_on_arm_) {
+          auto cancel_future = arm_client_->async_cancel_all_goals();
+          waiting_on_arm_ = false;
+          publish_debug("Cancelled arm goals.");
+        }
+        current_tree_index_ = 0;
+
+        waiting_on_nav_ = false;
+        waiting_on_arm_ = false;
+        waiting_for_point_ = false;
+        waiting_on_gripper_ = false;
         break;
       }
 
@@ -242,60 +251,6 @@ private:
         break;
       }
 
-      // case State::SCAN_TREE: {
-      //   publish_debug("State: SCAN_TREE");
-
-      //   if (waiting_for_point_) {
-      //     // Waiting for service response
-      //     break;
-      //   }
-
-      //   if (!point_client_->wait_for_service(1s)) {
-      //     publish_debug("Waiting for get_point service...");
-      //     break;
-      //   }
-
-      //   auto request = std::make_shared<fsm::srv::GetPoint::Request>();
-      //   waiting_for_point_ = true;
-
-      //   point_client_->async_send_request(
-      //     request,
-      //     [this](rclcpp::Client<fsm::srv::GetPoint>::SharedFuture future) {
-      //       waiting_for_point_ = false;
-
-      //       auto response = future.get();
-
-      //       if (response->success) {
-      //         publish_debug("GetPoint service succeeded, subscribing to /point_3D");
-
-      //         if (!point3d_sub_) {
-      //           // Subscribe to /point_3D topic to receive the point
-      //           point3d_sub_ = this->create_subscription<geometry_msgs::msg::Point>(
-      //             "/point_3D", 10,
-      //             [this](const geometry_msgs::msg::Point::SharedPtr msg) {
-      //               publish_debug("Received 3D point from /point_3D: x=" + std::to_string(msg->x) +
-      //                             ", y=" + std::to_string(msg->y) +
-      //                             ", z=" + std::to_string(msg->z));
-
-      //               target_apple_point_ = *msg;  // Save the point
-
-      //               // Unsubscribe after receiving the point once
-      //               point3d_sub_.reset();
-
-      //               // Move to next state
-      //               state_ = State::FINE_NAVIGATION;
-      //             });
-      //         }
-      //       } else {
-      //         publish_debug("GetPoint service failed.");
-      //         state_ = State::REST;  // or retry as needed
-      //       }
-      //     }
-      //   );
-
-      //   break;
-      // }
-
       case State::FINE_NAVIGATION: {
         publish_debug("State: FINE_NAVIGATION");
         if (!waiting_on_nav_) {
@@ -303,7 +258,7 @@ private:
             const auto & tree = tree_poses_[current_tree_index_];
             publish_debug("Fine navigating to apple");
 
-            const double offset = 0.3;
+            const double offset = 0.2;
 
             // Tree's original orientation
             tf2::Quaternion q_original(0, 0, tree.qz, tree.qw);
@@ -450,7 +405,7 @@ private:
 
 
   void send_goal(double x, double y, double qz, double qw, std::function<void()> on_success)
-{
+  {
     if (!client_->wait_for_action_server(2s)) {
       publish_debug("Navigation action server not available.");
       state_ = State::REST;
@@ -479,13 +434,13 @@ private:
       publish_debug("Goal result code: " + std::to_string(static_cast<int>(result.code)));
       if (result.code == rclcpp_action::ResultCode::SUCCEEDED) {
         publish_debug("Goal reached successfully.");
+        waiting_on_nav_ = false;
         on_success(); 
       } else {
         publish_debug("Goal failed. Going to REST.");
-        state_ = State::REST;
         waiting_on_nav_ = false;
+        state_ = State::REST;
       }
-      waiting_on_nav_ = false;
     };
 
     client_->async_send_goal(goal_msg, options);
@@ -605,6 +560,37 @@ private:
     );
   }
 
+  void handle_send_state(const std::shared_ptr<fsm::srv::SendState::Request> request,
+                        std::shared_ptr<fsm::srv::SendState::Response> response) {
+    std::string input = request->command;
+    std::transform(input.begin(), input.end(), input.begin(), ::toupper);
+
+    static const std::unordered_map<std::string, State> string_to_state = {
+      {"REST", State::REST},
+      {"SCAN_TREE", State::SCAN_TREE},
+      {"FINE_NAVIGATION", State::FINE_NAVIGATION},
+      {"ARM_MANIPULATION_TREE", State::ARM_MANIPULATION_TREE},
+      {"GRASP_APPLE", State::GRASP_APPLE},
+      {"HOME_ARM_1", State::HOME_ARM_1},
+      {"GOTO_BASKET", State::GOTO_BASKET},
+      {"ARM_MANIPULATION_BASKET", State::ARM_MANIPULATION_BASKET},
+      {"RELEASE_APPLE", State::RELEASE_APPLE},
+      {"HOME_ARM_2", State::HOME_ARM_2},
+      {"NAVIGATING", State::NAVIGATING},
+    };
+
+    auto it = string_to_state.find(input);
+    if (it != string_to_state.end()) {
+      state_ = it->second;
+      std::string msg = "FSM state manually changed to: " + input;
+      publish_debug(msg); 
+      response->success = true;
+    } else {
+      std::string msg = "Invalid state requested: " + input;
+      publish_debug(msg); 
+      response->success = false;
+    }
+  }
 
 };
 
