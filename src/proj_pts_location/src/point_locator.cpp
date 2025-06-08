@@ -5,12 +5,12 @@
 #include <geometry_msgs/msg/point.hpp>
 
 #include <cv_bridge/cv_bridge.h>
-#include <image_transport/image_transport.hpp>
 #include <opencv2/opencv.hpp>
 
 #include <tf2_ros/transform_listener.h>
 #include <tf2_ros/buffer.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
+#include <visualization_msgs/msg/marker.hpp>
 
 #include <mutex>
 #include <limits>
@@ -36,12 +36,16 @@ public:
             std::bind(&PointLocator::bboxCallback, this, _1));
 
         point_pub_ = this->create_publisher<geometry_msgs::msg::Point>("/point_3D", 10);
+        marker_pub_ = this->create_publisher<visualization_msgs::msg::Marker>("/visualization_marker", 10);
+    
     }
 
     void init() {
-        it_ = std::make_shared<image_transport::ImageTransport>(shared_from_this());
-        depth_sub_ = it_->subscribe("/camera/depth/image_raw", 10,
-                                    std::bind(&PointLocator::depthCallback, this, std::placeholders::_1));
+        depth_sub_ = this->create_subscription<sensor_msgs::msg::Image>(
+            "/camera/depth/image_raw",
+            rclcpp::SensorDataQoS(),
+            std::bind(&PointLocator::depthCallback, this, std::placeholders::_1)
+        );
     }
 
 private:
@@ -49,8 +53,8 @@ private:
     rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_color_sub_;
     rclcpp::Subscription<sensor_msgs::msg::RegionOfInterest>::SharedPtr bbox_sub_;
     rclcpp::Publisher<geometry_msgs::msg::Point>::SharedPtr point_pub_;
-    image_transport::Subscriber depth_sub_;
-    std::shared_ptr<image_transport::ImageTransport> it_;
+    rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
+    rclcpp::Subscription<sensor_msgs::msg::Image>::SharedPtr depth_sub_;
 
     std::mutex mutex_;
     cv::Mat depth_image_;
@@ -115,13 +119,13 @@ private:
             }
             got_depth_ = true;
             wait_for_depth_ = false;
-            compute3DPoint();
+            compute3DPoint(msg->header.stamp);
         } catch (cv_bridge::Exception& e) {
             RCLCPP_ERROR(get_logger(), "cv_bridge exception: %s", e.what());
         }
     }
 
-    void compute3DPoint() {
+    void compute3DPoint(const rclcpp::Time& depth_stamp) {
         if (!(got_depth_info_ && got_color_info_ && got_depth_ && got_bbox_)) return;
 
         geometry_msgs::msg::TransformStamped transform;
@@ -175,17 +179,61 @@ private:
         }
 
         if (count > 0) {
-            float avg_x = sum_x / count;
+            float avg_x = (sum_x / count) + 0.04;
             float avg_y = sum_y / count;
-            float avg_z = sum_z / count;
+            float avg_z = (sum_z / count) - 0.02;
 
-            geometry_msgs::msg::Point point_msg;
-            point_msg.x = avg_x;
-            point_msg.y = avg_y;
-            point_msg.z = avg_z;
-            point_pub_->publish(point_msg);
-            RCLCPP_INFO(get_logger(), "Avg 3D point (in color frame): [%.3f, %.3f, %.3f] from %d points", avg_x, avg_y, avg_z, count);
-        } else {
+            geometry_msgs::msg::PointStamped point_msg_color_cam;
+            point_msg_color_cam.header.frame_id = "camera_color_optical_frame";  
+            point_msg_color_cam.header.stamp = depth_stamp;
+            point_msg_color_cam.point.x = avg_x;
+            point_msg_color_cam.point.y = avg_y;
+            point_msg_color_cam.point.z = avg_z;
+            
+            geometry_msgs::msg::PointStamped point_msg_map;
+            
+            if (tf_buffer_.canTransform("map",
+                                        point_msg_color_cam.header.frame_id,
+                                        point_msg_color_cam.header.stamp,
+                                        tf2::durationFromSec(5.0))) {
+                try {
+                    point_msg_map = tf_buffer_.transform(point_msg_color_cam, "map");
+                } catch (tf2::TransformException &ex) {
+                    RCLCPP_WARN(get_logger(), "Transform failed: %s", ex.what());
+                    return;
+                }
+            } else {
+                RCLCPP_WARN(get_logger(), "Transform to 'map' not available");
+                return;
+            }
+
+            point_pub_->publish(point_msg_map.point);
+
+            visualization_msgs::msg::Marker marker;
+            marker.header.frame_id = "map";
+            marker.ns = "points";
+            marker.id = 0;
+            marker.type = visualization_msgs::msg::Marker::SPHERE;
+            marker.action = visualization_msgs::msg::Marker::ADD;
+            marker.pose.position = point_msg_map.point;
+            marker.pose.orientation.w = 1.0;
+            marker.scale.x = 0.05; 
+            marker.scale.y = 0.05;
+            marker.scale.z = 0.05;
+            marker.color.a = 1.0;
+            marker.color.r = 1.0;
+            marker.color.g = 0.0;
+            marker.color.b = 0.0;
+
+            marker_pub_->publish(marker);
+
+            RCLCPP_INFO(get_logger(), "Avg 3D point in map frame: [%.3f, %.3f, %.3f] from %d points",
+                    point_msg_map.point.x,
+                    point_msg_map.point.y,
+                    point_msg_map.point.z,
+                    count);
+        }
+        else {
             RCLCPP_WARN(get_logger(), "No valid 3D points found in inner bounding box.");
         }
     }

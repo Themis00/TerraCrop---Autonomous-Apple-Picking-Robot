@@ -136,9 +136,9 @@ controller_server:
         threshold_to_consider: 1.4
       GoalAngleCritic:
         enabled: true
-        cost_power: 1
+        cost_power: 2
         cost_weight: 3.0
-        threshold_to_consider: 1.0 #Original is 0.5, increase to 1m so that further away, it will consider the angle
+        threshold_to_consider: 1.5 #Original is 0.5, increase to 1m so that further away, it will consider the angle
       PreferForwardCritic:
         enabled: true
         cost_power: 1
@@ -146,7 +146,7 @@ controller_server:
         threshold_to_consider: 0.5
       CostCritic:
         enabled: true
-        cost_power: 2 #was 1 increased to 2 to better avoid obstacles
+        cost_power: 3 #was 1 increased to 2 to better avoid obstacles
         cost_weight: 4.0 #was 3.81, increased to try and better avoid obstacles
         critical_cost: 300.0
         consider_footprint: true
@@ -190,10 +190,10 @@ local_costmap:
       robot_base_frame: base_link
       use_sim_time: False
       rolling_window: true
-      width: 3
-      height: 3
+      width: 2
+      height: 2
       resolution: 0.05
-      robot_radius: 0.25
+      robot_radius: 0.2
       plugins: ["obstacle_layer", "voxel_layer", "inflation_layer"]
       obstacle_layer:
         plugin: "nav2_costmap_2d::ObstacleLayer"
@@ -208,7 +208,7 @@ local_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 0.5
-        inflation_radius: 0.25
+        inflation_radius: 0.20
       voxel_layer:
         plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: True
@@ -292,7 +292,7 @@ global_costmap:
       publish_frequency: 1.0
       global_frame: map
       robot_base_frame: base_link
-      robot_radius: 0.25
+      robot_radius: 0.3
       resolution: 0.05
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
@@ -315,7 +315,7 @@ global_costmap:
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
         cost_scaling_factor: 3.0
-        inflation_radius: 0.25
+        inflation_radius: 0.20
       always_send_full_costmap: True
 
 map_server:

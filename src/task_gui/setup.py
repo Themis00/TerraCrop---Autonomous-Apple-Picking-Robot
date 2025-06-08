@@ -10,7 +10,7 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        (f'share/{package_name}/ui', ['task_gui/ui/main_window.ui']),
+        (f'share/{package_name}/ui', ['task_gui/ui/main_window.ui', 'task_gui/ui/camera_window.ui']),
         #(f'share/{package_name}/images', ['task_gui/images/logo.png']),
     ],
     install_requires=['setuptools'],
