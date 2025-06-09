@@ -135,7 +135,7 @@ class AppleDetectionNode(Node):
         )
 
         # Wait up to 5 seconds for exactly one callback to fire
-        timeout_sec = 5.0
+        timeout_sec = 50.0
         start_time = time.time()
         while rclpy.ok() and not self.image_received and (time.time() - start_time) < timeout_sec:
             # Sleep briefly—ReentrantCallbackGroup + MultiThreadedExecutor allow the subscription callback
@@ -189,8 +189,13 @@ class AppleDetectionNode(Node):
 
             mb, mg, mr = cv2.mean(roi)[:3]
             # Simple red-dominance filter
-            if not (mr > mg * 1.2 and mr > mb * 1.2 and mr > 100):
+            # if not (mr > mg * 1.2 and mr > mb * 1.2 and mr > 100):
+            #     continue
+
+            self.get_logger().info(f"Red={mr:.1f}, Green={mg:.1f}, Blue={mb:.1f}")
+            if not (mr > mg * 1.05 and mr > mb * 1.05 and mr > 60):
                 continue
+
 
             if best is None or conf > best[0]:
                 best = (conf, x1i, y1i, x2i, y2i)
