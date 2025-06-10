@@ -54,8 +54,8 @@ public:
             "shoulder_pan_joint"
         };
 
-        tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
-        tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+        std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
+        std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
     }
 
 private:
@@ -107,20 +107,25 @@ private:
 
         geometry_msgs::msg::PointStamped base_link_point;
 
-        try {
-            base_link_point = tf_buffer_->transform(map_point, "base_link", tf2::durationFromSec(1.0));
-            x = base_link_point.point.x;
-            y = base_link_point.point.y;
-            z = base_link_point.point.z;
+        if (tf_buffer_->canTransform("base_link",
+                                        map_point.header.frame_id,
+                                        map_point.header.stamp,
+                                        tf2::durationFromSec(5.0))) {
+                try {
+                    base_link_point = tf_buffer_->transform(map_point, "base_link");
+                    x = base_link_point.point.x;
+                    y = base_link_point.point.y;
+                    z = base_link_point.point.z;
 
-            RCLCPP_INFO(this->get_logger(), "Transformed to base_link: x=%.2f, y=%.2f, z=%.2f", x, y, z);
-        } catch (tf2::TransformException &ex) {
-            RCLCPP_ERROR(this->get_logger(), "Transform failed: %s", ex.what());
-            result->success = false;
-            result->message = "TF transform failed";
-            goal_handle->abort(result);
-            return;
-        }
+                    RCLCPP_INFO(this->get_logger(), "Transformed to base_link: x=%.2f, y=%.2f, z=%.2f", x, y, z);
+                } catch (tf2::TransformException &ex) {
+                    RCLCPP_WARN(get_logger(), "Transform failed: %s", ex.what());
+                    return;
+                }
+            } else {
+                RCLCPP_WARN(get_logger(), "Transform to 'base_link' not available");
+                return;
+            }
 
         IkSolver ik_solver;
         std::vector<double> target_joint_angles = ik_solver.calculateAngles(x, y, z);
