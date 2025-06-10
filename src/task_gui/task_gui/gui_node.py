@@ -132,8 +132,25 @@ class MainApp:
         ui_path_camera = os.path.join(get_package_share_directory('task_gui'), 'ui', 'camera_window.ui')
         self.camera_window = uic.loadUi(ui_path_camera)
 
+        ui_path_debug = os.path.join(get_package_share_directory('task_gui'), 'ui', 'debug_window.ui')
+        self.debug_window = uic.loadUi(ui_path_debug)
+
         self.main_window.startButton.clicked.connect(self.start_operation)
         self.camera_window.stopButton.clicked.connect(self.stop_operation)
+        self.camera_window.debugButton.clicked.connect(self.go_to_debug)
+        self.debug_window.backButton.clicked.connect(self.back_from_debug)
+
+        self.debug_window.restButton.clicked.connect(lambda: self.debug_operation("REST"))
+        self.debug_window.scanTreeButton.clicked.connect(lambda: self.debug_operation("SCAN_TREE"))
+        self.debug_window.fineNavigationButton.clicked.connect(lambda: self.debug_operation("FINE_NAVIGATION"))
+        self.debug_window.armTreeButton.clicked.connect(lambda: self.debug_operation("ARM_MANIPULATION_TREE"))
+        self.debug_window.graspButton.clicked.connect(lambda: self.debug_operation("GRASP_APPLE"))
+        self.debug_window.homeOneButton.clicked.connect(lambda: self.debug_operation("HOME_ARM_1"))
+        self.debug_window.goBasketButton.clicked.connect(lambda: self.debug_operation("GOTO_BASKET"))
+        self.debug_window.armBasketButton.clicked.connect(lambda: self.debug_operation("ARM_MANIPULATION_BASKET"))
+        self.debug_window.releaseButton.clicked.connect(lambda: self.debug_operation("RELEASE_APPLE"))
+        self.debug_window.homeTwoButton.clicked.connect(lambda: self.debug_operation("HOME_ARM_2"))
+        self.debug_window.navigatingButton.clicked.connect(lambda: self.debug_operation("NAVIGATING"))
 
         terra_crop_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'TerraCrop.png')
         pixmap1 = QtGui.QPixmap(terra_crop_path)
@@ -142,6 +159,9 @@ class MainApp:
 
         self.camera_window.terraCropLabel.setPixmap(pixmap1)
         self.camera_window.terraCropLabel.setScaledContents(True)
+
+        self.debug_window.terraCropLabel.setPixmap(pixmap1)
+        self.debug_window.terraCropLabel.setScaledContents(True)
 
         tudelft_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'tu_delft.png')
         pixmap2 = QtGui.QPixmap(tudelft_path)
@@ -178,6 +198,14 @@ class MainApp:
     def ui_path(self, filename):
         return os.path.join(os.path.dirname(__file__), 'ui', filename)
 
+    def go_to_debug(self):
+        self.camera_window.hide()
+        self.debug_window.show()
+        
+    def back_from_debug(self):
+        self.debug_window.hide()
+        self.camera_window.show()
+
     def start_operation(self):
         self.node.call_send_state("SCAN_TREE")
         self.main_window.hide()
@@ -187,6 +215,9 @@ class MainApp:
         self.node.call_send_state("REST")
         self.camera_window.hide()
         self.main_window.show()
+
+    def debug_operation(self, state):
+        self.node.call_send_state(state)
 
     def update_video(self):
         if self.node.latest_image is not None:

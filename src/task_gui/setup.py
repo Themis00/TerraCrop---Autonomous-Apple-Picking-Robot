@@ -10,7 +10,7 @@ setup(
         ('share/ament_index/resource_index/packages',
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
-        (f'share/{package_name}/ui', ['task_gui/ui/main_window.ui', 'task_gui/ui/camera_window.ui']),
+        (f'share/{package_name}/ui', ['task_gui/ui/main_window.ui', 'task_gui/ui/camera_window.ui', 'task_gui/ui/debug_window.ui']),
         (f'share/{package_name}/ui/images', ['task_gui/ui/images/TerraCrop.png', 'task_gui/ui/images/tu_delft.png', 'task_gui/ui/images/MDPInc.png', 'task_gui/ui/images/map.png']),
     ],
     install_requires=['setuptools'],
