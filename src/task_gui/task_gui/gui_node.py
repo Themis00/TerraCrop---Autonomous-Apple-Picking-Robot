@@ -1,8 +1,8 @@
 import rclpy
 from rclpy.node import Node
 from std_msgs.msg import Bool, String, Int32
-from sensor_msgs.msg import CompressedImage
-from sensor_msgs.msg import BatteryState
+from sensor_msgs.msg import CompressedImage, BatteryState
+from fsm.srv import SendState
 
 from PyQt5 import QtWidgets, uic, QtGui
 from PyQt5.QtCore import QTimer
@@ -13,13 +13,22 @@ import numpy as np
 from ament_index_python.packages import get_package_share_directory
 from rclpy.qos import QoSProfile, QoSReliabilityPolicy, QoSDurabilityPolicy
 
+from tf2_ros.buffer import Buffer
+from tf2_ros.transform_listener import TransformListener
+
 class ROSNode(Node):
     def __init__(self, main_app):
         super().__init__('gui_node')
 
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.timer = self.create_timer(0.1, self.lookup_base_link)
+
         self.main_app = main_app
         
-        self.publisher = self.create_publisher(Bool, '/start_robot', 10)
+        self.send_state_client = self.create_client(SendState, '/send_state')
+        while not self.send_state_client.wait_for_service(timeout_sec=1.0):
+            self.get_logger().info('Service /send_state not available, waiting...')
         
         qos_profile = QoSProfile(depth=10)
         qos_profile.reliability = QoSReliabilityPolicy.BEST_EFFORT
@@ -88,6 +97,26 @@ class ROSNode(Node):
         else:
             self.main_app.update_status_item("Status", "Status: No information")           
 
+    def call_send_state(self, command):
+        req = SendState.Request()
+        req.command = command
+        future = self.send_state_client.call_async(req)
+        return future
+
+    def lookup_base_link(self):
+        try:
+            now = rclpy.time.Time()
+            transform = self.tf_buffer.lookup_transform('map', 'base_link', rclpy.time.Time(seconds=0))
+
+            x = transform.transform.translation.x
+            y = transform.transform.translation.y
+
+            print(f"[TF Position] x={x:.2f}, y={y:.2f}")
+
+
+            self.main_app.update_robot_position(x, y)
+        except Exception as e:
+            self.get_logger().warn(f"Transform lookup failed: {e}")
 
 
 class MainApp:
@@ -105,6 +134,29 @@ class MainApp:
 
         self.main_window.startButton.clicked.connect(self.start_operation)
         self.camera_window.stopButton.clicked.connect(self.stop_operation)
+
+        terra_crop_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'TerraCrop.png')
+        pixmap1 = QtGui.QPixmap(terra_crop_path)
+        self.main_window.terraCropLabel.setPixmap(pixmap1)
+        self.main_window.terraCropLabel.setScaledContents(True)
+
+        self.camera_window.terraCropLabel.setPixmap(pixmap1)
+        self.camera_window.terraCropLabel.setScaledContents(True)
+
+        tudelft_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'tu_delft.png')
+        pixmap2 = QtGui.QPixmap(tudelft_path)
+        self.main_window.tuDelftLabel.setPixmap(pixmap2)
+        self.main_window.tuDelftLabel.setScaledContents(True)
+
+        mdp_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'MDPInc.png')
+        pixmap3 = QtGui.QPixmap(mdp_path)
+        self.main_window.mdpLabel.setPixmap(pixmap3)
+        self.main_window.mdpLabel.setScaledContents(True)
+
+        map_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'map.png')
+        self.map_pixmap = QtGui.QPixmap(map_path)
+        self.camera_window.mapLabel.setPixmap(self.map_pixmap)
+        self.camera_window.mapLabel.setScaledContents(True)
 
         self.ros_timer = QTimer()
         self.ros_timer.timeout.connect(lambda: rclpy.spin_once(self.node, timeout_sec=0))
@@ -127,12 +179,12 @@ class MainApp:
         return os.path.join(os.path.dirname(__file__), 'ui', filename)
 
     def start_operation(self):
-        self.node.publisher.publish(Bool(data=True))
+        self.node.call_send_state("SCAN_TREE")
         self.main_window.hide()
         self.camera_window.show()
 
     def stop_operation(self):
-        self.node.publisher.publish(Bool(data=False))
+        self.node.call_send_state("REST")
         self.camera_window.hide()
         self.main_window.show()
 
@@ -156,6 +208,30 @@ class MainApp:
                 break
         if not found:
             list_widget.addItem(text)
+
+    
+    def update_robot_position(self, world_x, world_y):
+        map_width_m, map_height_m = 1.86, 3.09
+        image_width_px, image_height_px = 800, 1200
+
+        scale_x = image_width_px / map_width_m
+        scale_y = image_height_px / map_height_m
+
+        pixel_x = (map_width_m - world_x - 0.2) * scale_x
+        pixel_y = (map_height_m + world_y + (-0.55)) * scale_y
+
+        print(f"[DRAWING AT] px: {pixel_x:.1f}, py: {pixel_y:.1f}")
+
+        if self.map_pixmap:
+            pixmap_copy = self.map_pixmap.copy()
+            painter = QtGui.QPainter(pixmap_copy)
+            painter.setPen(QtGui.QPen(QtGui.QColor(255, 255, 0), 4))
+            painter.setBrush(QtGui.QBrush(QtGui.QColor(255, 255, 0)))
+            painter.drawEllipse(int(pixel_x) - 25, int(pixel_y) - 25, 50, 50)
+            painter.end()
+            self.camera_window.mapLabel.setPixmap(pixmap_copy)
+            self.camera_window.mapLabel.repaint()
+            print("Updated")
 
 
 def main():

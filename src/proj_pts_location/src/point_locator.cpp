@@ -16,6 +16,10 @@
 #include <limits>
 #include <cmath>
 
+#include <yaml-cpp/yaml.h>
+#include <filesystem>
+#include <ament_index_cpp/get_package_share_directory.hpp>
+
 class PointLocator : public rclcpp::Node {
 public:
     PointLocator() : rclcpp::Node("point_locator_node"),
@@ -23,13 +27,7 @@ public:
                      tf_listener_(tf_buffer_) {
         using std::placeholders::_1;
 
-        camera_info_depth_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
-            "/camera/depth/camera_info", rclcpp::SensorDataQoS(),
-            std::bind(&PointLocator::depthCameraInfoCallback, this, _1));
-
-        camera_info_color_sub_ = this->create_subscription<sensor_msgs::msg::CameraInfo>(
-            "/camera/color/camera_info", rclcpp::SensorDataQoS(),
-            std::bind(&PointLocator::colorCameraInfoCallback, this, _1));
+        loadIntrinsicsFromYAML();
 
         bbox_sub_ = this->create_subscription<sensor_msgs::msg::RegionOfInterest>(
             "/apple_detection/bbox_coords", 10,
@@ -49,8 +47,6 @@ public:
     }
 
 private:
-    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_depth_sub_;
-    rclcpp::Subscription<sensor_msgs::msg::CameraInfo>::SharedPtr camera_info_color_sub_;
     rclcpp::Subscription<sensor_msgs::msg::RegionOfInterest>::SharedPtr bbox_sub_;
     rclcpp::Publisher<geometry_msgs::msg::Point>::SharedPtr point_pub_;
     rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
@@ -71,24 +67,33 @@ private:
     tf2_ros::Buffer tf_buffer_;
     tf2_ros::TransformListener tf_listener_;
 
-    void depthCameraInfoCallback(const sensor_msgs::msg::CameraInfo::SharedPtr msg) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        fx_d_ = msg->k[0];
-        fy_d_ = msg->k[4];
-        cx_d_ = msg->k[2];
-        cy_d_ = msg->k[5];
-        got_depth_info_ = true;
-        RCLCPP_INFO_ONCE(get_logger(), "Depth camera intrinsics received.");
-    }
+    void loadIntrinsicsFromYAML() {
+        std::string package_share = ament_index_cpp::get_package_share_directory("proj_pts_location");
+        std::string config_path = package_share + "/camera_intrinsics.yaml";
 
-    void colorCameraInfoCallback(const sensor_msgs::msg::CameraInfo::SharedPtr msg) {
-        std::lock_guard<std::mutex> lock(mutex_);
-        fx_c_ = msg->k[0];
-        fy_c_ = msg->k[4];
-        cx_c_ = msg->k[2];
-        cy_c_ = msg->k[5];
-        got_color_info_ = true;
-        RCLCPP_INFO_ONCE(get_logger(), "Color camera intrinsics received.");
+        try {
+            YAML::Node config = YAML::LoadFile(config_path);
+            auto K_color = config["camera_intrinsics"]["K_color"].as<std::vector<double>>();
+            auto K_depth = config["camera_intrinsics"]["K_depth"].as<std::vector<double>>();
+
+            fx_c_ = K_color[0];
+            fy_c_ = K_color[4];
+            cx_c_ = K_color[2];
+            cy_c_ = K_color[5];
+
+            fx_d_ = K_depth[0];
+            fy_d_ = K_depth[4];
+            cx_d_ = K_depth[2];
+            cy_d_ = K_depth[5];
+
+            got_color_info_ = true;
+            got_depth_info_ = true;
+
+            RCLCPP_INFO(this->get_logger(), "Loaded intrinsics from YAML.");
+
+        } catch (const YAML::Exception& e) {
+            RCLCPP_ERROR(this->get_logger(), "Failed to load intrinsics: %s", e.what());
+        }
     }
 
     void bboxCallback(const sensor_msgs::msg::RegionOfInterest::SharedPtr msg) {

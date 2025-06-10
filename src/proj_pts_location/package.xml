@@ -20,6 +20,8 @@
   <depend>cv_bridge</depend>
   <depend>image_transport</depend>
   <depend>visualization_msgs</depend>
+  <depend>yaml-cpp</depend>
+  <depend>ament_index_cpp</depend>
 
   <build_depend>image_geometry</build_depend>
   <exec_depend>image_geometry</exec_depend>

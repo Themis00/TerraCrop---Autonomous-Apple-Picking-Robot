@@ -17,10 +17,10 @@
    <widget class="QLabel" name="videoLabel">
     <property name="geometry">
      <rect>
-      <x>10</x>
+      <x>30</x>
       <y>270</y>
-      <width>320</width>
-      <height>240</height>
+      <width>361</width>
+      <height>281</height>
      </rect>
     </property>
     <property name="text">
@@ -33,7 +33,7 @@
    <widget class="QPushButton" name="stopButton">
     <property name="geometry">
      <rect>
-      <x>690</x>
+      <x>660</x>
       <y>10</y>
       <width>101</width>
       <height>31</height>
@@ -488,11 +488,37 @@
    <widget class="QListWidget" name="statusListWidget">
     <property name="geometry">
      <rect>
-      <x>10</x>
+      <x>30</x>
       <y>150</y>
-      <width>321</width>
+      <width>361</width>
       <height>81</height>
      </rect>
+    </property>
+   </widget>
+   <widget class="QLabel" name="terraCropLabel">
+    <property name="geometry">
+     <rect>
+      <x>40</x>
+      <y>30</y>
+      <width>191</width>
+      <height>101</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>TextLabel</string>
+    </property>
+   </widget>
+   <widget class="QLabel" name="mapLabel">
+    <property name="geometry">
+     <rect>
+      <x>490</x>
+      <y>60</y>
+      <width>270</width>
+      <height>500</height>
+     </rect>
+    </property>
+    <property name="text">
+     <string>TextLabel</string>
     </property>
    </widget>
   </widget>
