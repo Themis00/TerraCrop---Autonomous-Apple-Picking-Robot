@@ -59,7 +59,7 @@ class ROSNode(Node):
 
         self.status_sub = self.create_subscription(
             String,
-            '/robot_status',
+            '/fsm_debug',
             self.status_callback,
             10
         )
@@ -92,8 +92,12 @@ class ROSNode(Node):
 
     def status_callback(self, msg):
         if msg.data is not None:
-            status_text = f"Robot status: {msg.data}"
-            self.main_app.update_status_item("Status", status_text)
+            if "State:" in msg.data:
+                state_line = msg.data.split("State:")[-1].strip()
+                status_text = f"Status: {state_line}"
+                self.main_app.update_status_item("Status", status_text)
+            else:
+                self.main_app.update_status_item("Status", "Status: No information")
         else:
             self.main_app.update_status_item("Status", "Status: No information")           
 
@@ -126,57 +130,57 @@ class MainApp:
 
         self.app = QtWidgets.QApplication(sys.argv)
 
+        ui_path_start = os.path.join(get_package_share_directory('task_gui'), 'ui', 'start_window.ui')
+        self.start_window = uic.loadUi(ui_path_start)
+
         ui_path_main = os.path.join(get_package_share_directory('task_gui'), 'ui', 'main_window.ui')
         self.main_window = uic.loadUi(ui_path_main)
 
-        ui_path_camera = os.path.join(get_package_share_directory('task_gui'), 'ui', 'camera_window.ui')
-        self.camera_window = uic.loadUi(ui_path_camera)
+        #ui_path_debug = os.path.join(get_package_share_directory('task_gui'), 'ui', 'debug_window.ui')
+        #self.debug_window = uic.loadUi(ui_path_debug)
 
-        ui_path_debug = os.path.join(get_package_share_directory('task_gui'), 'ui', 'debug_window.ui')
-        self.debug_window = uic.loadUi(ui_path_debug)
+        self.start_window.startButton.clicked.connect(self.start_operation)
+        self.main_window.stopButton.clicked.connect(self.stop_operation)
+        #self.main_window.debugButton.clicked.connect(self.go_to_debug)
+        #self.debug_window.backButton.clicked.connect(self.back_from_debug)
 
-        self.main_window.startButton.clicked.connect(self.start_operation)
-        self.camera_window.stopButton.clicked.connect(self.stop_operation)
-        self.camera_window.debugButton.clicked.connect(self.go_to_debug)
-        self.debug_window.backButton.clicked.connect(self.back_from_debug)
-
-        self.debug_window.restButton.clicked.connect(lambda: self.debug_operation("REST"))
-        self.debug_window.scanTreeButton.clicked.connect(lambda: self.debug_operation("SCAN_TREE"))
-        self.debug_window.fineNavigationButton.clicked.connect(lambda: self.debug_operation("FINE_NAVIGATION"))
-        self.debug_window.armTreeButton.clicked.connect(lambda: self.debug_operation("ARM_MANIPULATION_TREE"))
-        self.debug_window.graspButton.clicked.connect(lambda: self.debug_operation("GRASP_APPLE"))
-        self.debug_window.homeOneButton.clicked.connect(lambda: self.debug_operation("HOME_ARM_1"))
-        self.debug_window.goBasketButton.clicked.connect(lambda: self.debug_operation("GOTO_BASKET"))
-        self.debug_window.armBasketButton.clicked.connect(lambda: self.debug_operation("ARM_MANIPULATION_BASKET"))
-        self.debug_window.releaseButton.clicked.connect(lambda: self.debug_operation("RELEASE_APPLE"))
-        self.debug_window.homeTwoButton.clicked.connect(lambda: self.debug_operation("HOME_ARM_2"))
-        self.debug_window.navigatingButton.clicked.connect(lambda: self.debug_operation("NAVIGATING"))
+        #self.debug_window.restButton.clicked.connect(lambda: self.debug_operation("REST"))
+        #self.debug_window.scanTreeButton.clicked.connect(lambda: self.debug_operation("SCAN_TREE"))
+        #self.debug_window.fineNavigationButton.clicked.connect(lambda: self.debug_operation("FINE_NAVIGATION"))
+        #self.debug_window.armTreeButton.clicked.connect(lambda: self.debug_operation("ARM_MANIPULATION_TREE"))
+        #self.debug_window.graspButton.clicked.connect(lambda: self.debug_operation("GRASP_APPLE"))
+        #self.debug_window.homeOneButton.clicked.connect(lambda: self.debug_operation("HOME_ARM_1"))
+        #self.debug_window.goBasketButton.clicked.connect(lambda: self.debug_operation("GOTO_BASKET"))
+        #self.debug_window.armBasketButton.clicked.connect(lambda: self.debug_operation("ARM_MANIPULATION_BASKET"))
+        #self.debug_window.releaseButton.clicked.connect(lambda: self.debug_operation("RELEASE_APPLE"))
+        #self.debug_window.homeTwoButton.clicked.connect(lambda: self.debug_operation("HOME_ARM_2"))
+        #self.debug_window.navigatingButton.clicked.connect(lambda: self.debug_operation("NAVIGATING"))
 
         terra_crop_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'TerraCrop.png')
         pixmap1 = QtGui.QPixmap(terra_crop_path)
-        self.main_window.terraCropLabel.setPixmap(pixmap1)
-        self.main_window.terraCropLabel.setScaledContents(True)
+        self.start_window.terraCropLabel.setPixmap(pixmap1)
+        self.start_window.terraCropLabel.setScaledContents(True)
 
-        self.camera_window.terraCropLabel.setPixmap(pixmap1)
-        self.camera_window.terraCropLabel.setScaledContents(True)
+        self.main_window.terraCropLabel_2.setPixmap(pixmap1)
+        self.main_window.terraCropLabel_2.setScaledContents(True)
 
-        self.debug_window.terraCropLabel.setPixmap(pixmap1)
-        self.debug_window.terraCropLabel.setScaledContents(True)
+        #self.debug_window.terraCropLabel.setPixmap(pixmap1)
+        #self.debug_window.terraCropLabel.setScaledContents(True)
 
         tudelft_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'tu_delft.png')
         pixmap2 = QtGui.QPixmap(tudelft_path)
-        self.main_window.tuDelftLabel.setPixmap(pixmap2)
-        self.main_window.tuDelftLabel.setScaledContents(True)
+        self.start_window.tuDelftLabel.setPixmap(pixmap2)
+        self.start_window.tuDelftLabel.setScaledContents(True)
 
         mdp_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'MDPInc.png')
         pixmap3 = QtGui.QPixmap(mdp_path)
-        self.main_window.mdpLabel.setPixmap(pixmap3)
-        self.main_window.mdpLabel.setScaledContents(True)
+        self.start_window.mdpLabel.setPixmap(pixmap3)
+        self.start_window.mdpLabel.setScaledContents(True)
 
         map_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'map.png')
         self.map_pixmap = QtGui.QPixmap(map_path)
-        self.camera_window.mapLabel.setPixmap(self.map_pixmap)
-        self.camera_window.mapLabel.setScaledContents(True)
+        self.main_window.mapLabel.setPixmap(self.map_pixmap)
+        self.main_window.mapLabel.setScaledContents(True)
 
         self.ros_timer = QTimer()
         self.ros_timer.timeout.connect(lambda: rclpy.spin_once(self.node, timeout_sec=0))
@@ -190,7 +194,7 @@ class MainApp:
         self.update_status_item("Picked Apples", "Picked Apples: No information")
         self.update_status_item("Status", "Status: No information")  
 
-        self.main_window.show()
+        self.start_window.show()
         self.app.exec_()
 
         rclpy.shutdown()
@@ -198,26 +202,26 @@ class MainApp:
     def ui_path(self, filename):
         return os.path.join(os.path.dirname(__file__), 'ui', filename)
 
-    def go_to_debug(self):
-        self.camera_window.hide()
-        self.debug_window.show()
+    #def go_to_debug(self):
+    #    self.main_window.hide()
+    #    self.debug_window.show()
         
-    def back_from_debug(self):
-        self.debug_window.hide()
-        self.camera_window.show()
+    #def back_from_debug(self):
+    #    self.debug_window.hide()
+    #    self.main_window.show()
 
     def start_operation(self):
-        self.node.call_send_state("SCAN_TREE")
-        self.main_window.hide()
-        self.camera_window.show()
+        #self.node.call_send_state("SCAN_TREE")
+        self.start_window.hide()
+        self.main_window.show()
 
     def stop_operation(self):
         self.node.call_send_state("REST")
-        self.camera_window.hide()
-        self.main_window.show()
+        self.main_window.hide()
+        self.start_window.show()
 
-    def debug_operation(self, state):
-        self.node.call_send_state(state)
+    #def debug_operation(self, state):
+    #    self.node.call_send_state(state)
 
     def update_video(self):
         if self.node.latest_image is not None:
@@ -226,10 +230,10 @@ class MainApp:
             bytes_per_line = ch * w
             qt_image = QtGui.QImage(frame.data, w, h, bytes_per_line, QtGui.QImage.Format_RGB888)
             pixmap = QtGui.QPixmap.fromImage(qt_image)
-            self.camera_window.videoLabel.setPixmap(pixmap)
+            self.main_window.videoLabel.setPixmap(pixmap)
 
     def update_status_item(self, label, text):
-        list_widget = self.camera_window.statusListWidget
+        list_widget = self.main_window.statusListWidget
         items = [list_widget.item(i).text() for i in range(list_widget.count())]
         found = False
         for i, item_text in enumerate(items):
@@ -260,8 +264,8 @@ class MainApp:
             painter.setBrush(QtGui.QBrush(QtGui.QColor(255, 255, 0)))
             painter.drawEllipse(int(pixel_x) - 25, int(pixel_y) - 25, 50, 50)
             painter.end()
-            self.camera_window.mapLabel.setPixmap(pixmap_copy)
-            self.camera_window.mapLabel.repaint()
+            self.main_window.mapLabel.setPixmap(pixmap_copy)
+            self.main_window.mapLabel.repaint()
             print("Updated")
 
 
