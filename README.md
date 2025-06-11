@@ -23,6 +23,11 @@ ros2 run task_gui gui_node
 
 In the naive implementation, you can publish a string (`std_msgs/msg/String`) to the `/status` topic, and inspect how a text label will display it in the main window.
 
+## Launching the Light Interface
+```bash
+ros2 run task_gui_no_cam gui_node_no_cam
+```
+
 ## Running the FSM
 
 To run the FSM node:
