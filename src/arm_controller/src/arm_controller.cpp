@@ -33,6 +33,16 @@ public:
 
     MoveArmServer() : Node("move_arm_server")
     {
+        // Initialize TF2 buffer and listener using direct construction
+        try {
+            tf_buffer_ = std::make_shared<tf2_ros::Buffer>(this->get_clock());
+            tf_listener_ = std::make_shared<tf2_ros::TransformListener>(*tf_buffer_);
+            RCLCPP_INFO(this->get_logger(), "TF2 buffer and listener initialized successfully");
+        } catch (const std::exception& e) {
+            RCLCPP_ERROR(this->get_logger(), "Failed to initialize TF2: %s", e.what());
+            throw;
+        }
+
         action_server_ = rclcpp_action::create_server<MoveArm>(
             this,
             "move_arm",
@@ -54,8 +64,7 @@ public:
             "shoulder_pan_joint"
         };
 
-        std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
-        std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
+        RCLCPP_INFO(this->get_logger(), "MoveArmServer initialized successfully");
     }
 
 private:
@@ -98,6 +107,15 @@ private:
         double y = goal_handle->get_goal()->y;
         double z = goal_handle->get_goal()->z;
 
+        if (goal_handle->get_goal()->home == true){
+            std::vector<double> reset = {0.0,0.8,-1.5,-0.8};
+            send_joint_trajectory(reset);
+            result->success = true;
+            result->message = "Homing.";
+            goal_handle->succeed(result);
+            return;
+        }
+
         geometry_msgs::msg::PointStamped map_point;
         map_point.header.frame_id = "map";
         map_point.header.stamp = this->get_clock()->now();
@@ -107,25 +125,50 @@ private:
 
         geometry_msgs::msg::PointStamped base_link_point;
 
-        if (tf_buffer_->canTransform("base_link",
-                                        map_point.header.frame_id,
-                                        map_point.header.stamp,
-                                        tf2::durationFromSec(5.0))) {
-                try {
-                    base_link_point = tf_buffer_->transform(map_point, "base_link");
-                    x = base_link_point.point.x;
-                    y = base_link_point.point.y;
-                    z = base_link_point.point.z;
+        // Check if tf_buffer_ is valid before using it
+        if (!tf_buffer_) {
+            RCLCPP_ERROR(this->get_logger(), "TF buffer not initialized!");
+            result->success = false;
+            result->message = "TF buffer not initialized";
+            goal_handle->abort(result);
+            return;
+        }
 
-                    RCLCPP_INFO(this->get_logger(), "Transformed to base_link: x=%.2f, y=%.2f, z=%.2f", x, y, z);
-                } catch (tf2::TransformException &ex) {
-                    RCLCPP_WARN(get_logger(), "Transform failed: %s", ex.what());
-                    return;
-                }
-            } else {
-                RCLCPP_WARN(get_logger(), "Transform to 'base_link' not available");
+        RCLCPP_INFO(this->get_logger(), "Starting transform lookup...");
+
+        // Wait for transform to become available with timeout
+        try {
+            std::string timeout_msg;
+            if (!tf_buffer_->canTransform("base_link", "map", tf2::TimePointZero, tf2::durationFromSec(5.0), &timeout_msg)) {
+                RCLCPP_WARN(this->get_logger(), "Transform not available: %s", timeout_msg.c_str());
+                result->success = false;
+                result->message = "Transform to 'base_link' not available: " + timeout_msg;
+                goal_handle->abort(result);
                 return;
             }
+
+            RCLCPP_INFO(this->get_logger(), "Transform is available, performing transformation...");
+            
+            // Perform the transform
+            base_link_point = tf_buffer_->transform(map_point, "base_link", tf2::durationFromSec(1.0));
+            x = base_link_point.point.x;
+            y = base_link_point.point.y;
+            z = base_link_point.point.z;
+
+            RCLCPP_INFO(this->get_logger(), "Transformed to base_link: x=%.2f, y=%.2f, z=%.2f", x, y, z);
+        } catch (const tf2::TransformException &ex) {
+            RCLCPP_ERROR(this->get_logger(), "Transform failed: %s", ex.what());
+            result->success = false;
+            result->message = "Transform failed: " + std::string(ex.what());
+            goal_handle->abort(result);
+            return;
+        } catch (const std::exception &ex) {
+            RCLCPP_ERROR(this->get_logger(), "Unexpected error during transform: %s", ex.what());
+            result->success = false;
+            result->message = "Unexpected error during transform: " + std::string(ex.what());
+            goal_handle->abort(result);
+            return;
+        }
 
         IkSolver ik_solver;
         std::vector<double> target_joint_angles = ik_solver.calculateAngles(x, y, z);

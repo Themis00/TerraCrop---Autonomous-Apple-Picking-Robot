@@ -135,7 +135,7 @@ private:
 
         geometry_msgs::msg::TransformStamped transform;
         try {
-            transform = tf_buffer_.lookupTransform("camera_color_optical_frame",
+            transform = tf_buffer_.lookupTransform("camera_rgb_optical_frame",
                                                    "camera_depth_optical_frame",
                                                    tf2::TimePointZero);
         } catch (tf2::TransformException &ex) {
@@ -160,7 +160,7 @@ private:
         for (int v = 0; v < depth_image_.rows; ++v) {
             for (int u = 0; u < depth_image_.cols; ++u) {
                 float Z = depth_image_.at<float>(v, u);
-                if (!std::isfinite(Z) || Z <= 0.0f) continue;
+                if (!std::isfinite(Z) || Z <= 0.0f || Z >= 20.0) continue;
 
                 float X_d = (u - cx_d_) * Z / fx_d_;
                 float Y_d = (v - cy_d_) * Z / fy_d_;
@@ -189,7 +189,7 @@ private:
             float avg_z = (sum_z / count) - 0.02;
 
             geometry_msgs::msg::PointStamped point_msg_color_cam;
-            point_msg_color_cam.header.frame_id = "camera_color_optical_frame";  
+            point_msg_color_cam.header.frame_id = "camera_rgb_optical_frame";  
             point_msg_color_cam.header.stamp = depth_stamp;
             point_msg_color_cam.point.x = avg_x;
             point_msg_color_cam.point.y = avg_y;
