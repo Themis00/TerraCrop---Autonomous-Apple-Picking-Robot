@@ -177,7 +177,10 @@ class MainApp:
         self.start_window.mdpLabel.setPixmap(pixmap3)
         self.start_window.mdpLabel.setScaledContents(True)
 
-        map_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'map.png')
+        map_path = os.path.join(get_package_share_directory('task_gui'), 'ui/images', 'map_new.png')
+        print("MAP IMAGE PATH:", map_path)
+        print("File exists?", os.path.exists(map_path))
+
         self.map_pixmap = QtGui.QPixmap(map_path)
         self.main_window.mapLabel.setPixmap(self.map_pixmap)
         self.main_window.mapLabel.setScaledContents(True)

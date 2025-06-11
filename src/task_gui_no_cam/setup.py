@@ -11,7 +11,7 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         (f'share/{package_name}/ui', ['task_gui_no_cam/ui/main_window.ui', 'task_gui_no_cam/ui/start_window.ui']),
-        (f'share/{package_name}/ui/images', ['task_gui_no_cam/ui/images/TerraCrop.png', 'task_gui_no_cam/ui/images/tu_delft.png', 'task_gui_no_cam/ui/images/MDPInc.png', 'task_gui_no_cam/ui/images/map.png']),
+        (f'share/{package_name}/ui/images', ['task_gui_no_cam/ui/images/TerraCrop.png', 'task_gui_no_cam/ui/images/tu_delft.png', 'task_gui_no_cam/ui/images/MDPInc.png', 'task_gui_no_cam/ui/images/map_new.png']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
