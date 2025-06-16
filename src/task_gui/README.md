@@ -59,9 +59,8 @@
 |------------------|----------------------|------------------------------------------|
 | `/send_state`    | `fsm/srv/SendState`  | Sends control commands to the FSM node   |
 
-## Run
 ## Launching the Interface
-To run the GUI use the following command:
+To run the GUI individually, use the following command:
 ```bash
 ros2 run task_gui gui_node
 ```
