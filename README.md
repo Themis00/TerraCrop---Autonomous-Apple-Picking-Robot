@@ -11,6 +11,12 @@ Kind regards,
 
 Efthymios, Harm, Nicodemus, Teun
 
+## Launch main functionality
+In order to run the whole robot operation (after mapping), launch the task_launcher package that runs the packages needed, using the following command:
+```bash
+ros2 launch task_launcher task_launch.py
+```
+
 ## Launching the Interface
 
 The GUI node allows the user to start and stop the robot operation, and displays useful information.
