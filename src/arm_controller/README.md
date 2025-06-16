@@ -85,7 +85,7 @@ The solver is initialized at runtime and uses the robot's URDF to ensure accurat
 
 ## Requirements
 
-- ROS 2 (tested on Humble/Foxy/Galactic)
+- ROS 2 (tested on Humble)
 - TF2
 - `fsm/action/MoveArm` action definition
 - `ik_solver.hpp/cpp` for inverse kinematics

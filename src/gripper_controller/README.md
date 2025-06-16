@@ -63,7 +63,7 @@ ros2 service call /toggle_gripper std_srvs/srv/SetBool "{data: false}"
 
 ## Requirements
 
-- ROS 2 (tested on Humble/Foxy/Galactic)
+- ROS 2 (tested on Humble)
 - `control_msgs` (for GripperCommand action)
 - `mirte_msgs` (for ServoPosition message)
 - `std_srvs` (for SetBool service)
