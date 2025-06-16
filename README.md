@@ -10,6 +10,8 @@ The solution provides localization & mapping, autonomous navigation and obstacle
 
 This README helps the user to set up the project and start the main operation.
 
+More information about each package can be found in the respective folder.
+
 In case of questions or recommendations, feel free to reach out!
 
 Kind regards,
