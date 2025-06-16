@@ -1,5 +1,38 @@
-The `proj_pts_location` package includes the node that implements the computation of the 3D location of an apple (expressed in the map frame), given its 2D detection (bounding box).
+# proj_pts_location
 
-It subscribes to the `/apple_detection/bbox_coords` topic, published by the `detection_node`, to the raw image of the depth camera, and to the information of the color and depth camera, and using a combination of intrinsic and extrinsic transformations it computes the 3D coordinates as the mean of the respective coordinates of the points closest to the center of the 2D detection.
+## Overview
 
-It publishes the location through the `/point_3D` topic.
+`proj_pts_location` is a ROS 2 package that computes the **3D position of an apple** given a 2D bounding box from an RGB image, a depth image, and the camera parameters (intrinsics and extrinsics).
+
+---
+
+## Features
+
+- Converts 2D bounding box detections into 3D points.
+- Uses depth data and camera intrinsics to compute the position.
+- Transforms the 3D point into the `map` frame using TF.
+- Publishes a `geometry_msgs::Point` and a `visualization_msgs::Marker` to visualize in RViz.
+
+---
+
+## Inputs & Outputs
+
+### Subscribed Topics
+
+| Topic                         | Type                               | Description                          |
+|------------------------------|------------------------------------|--------------------------------------|
+| `/apple_detection/bbox_coords` | `sensor_msgs/msg/RegionOfInterest` | Bounding box around detected apple   |
+| `/camera/depth/image_raw`    | `sensor_msgs/msg/Image`            | Aligned depth image                  |
+
+### Published Topics
+
+| Topic                    | Type                           | Description                           |
+|--------------------------|--------------------------------|---------------------------------------|
+| `/point_3D`              | `geometry_msgs/msg/Point`      | 3D location of the apple in `map` frame |
+| `/visualization_marker` | `visualization_msgs/msg/Marker`| RViz marker for 3D point visualization |
+
+---
+
+## Camera Intrinsics Configuration
+
+The camera intrinsics of MIRTE Master robot are saved in `camera_intrinsics.yaml`.
