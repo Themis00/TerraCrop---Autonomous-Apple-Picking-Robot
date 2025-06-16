@@ -15,9 +15,18 @@ using SetBool = std_srvs::srv::SetBool;
 using ServoPosition = mirte_msgs::msg::ServoPosition;
 using namespace std::chrono_literals;
 
+/**
+ * @class GripperControllerNode
+ * @brief ROS2 node to control a gripper using an action client and monitor its position.
+ *
+ * Provides a service to toggle the gripper open/close and monitors the gripper's progress.
+ */
 class GripperControllerNode : public rclcpp::Node
 {
 public:
+  /**
+   * @brief Constructor. Initializes action client, service, and subscription.
+   */
   GripperControllerNode()
   : Node("gripper_controller_node")
   {
@@ -41,21 +50,38 @@ public:
   }
 
 private:
+  /// Action client for sending gripper commands.
   rclcpp_action::Client<GripperCommand>::SharedPtr gripper_action_client_;
+  /// Service to toggle the gripper open/close.
   rclcpp::Service<SetBool>::SharedPtr gripper_service_;
+  /// Subscription to gripper position updates.
   rclcpp::Subscription<ServoPosition>::SharedPtr gripper_position_sub_;
+  /// Latest received gripper position.
   std::atomic<double> latest_gripper_position_{0.0};
 
+  /// Timer for monitoring gripper progress.
   rclcpp::TimerBase::SharedPtr monitor_timer_;
+  /// Target position for the gripper.
   double target_position_;
+  /// Time when the goal was sent.
   rclcpp::Time goal_start_time_;
+  /// Timeout duration for reaching the target.
   rclcpp::Duration timeout_ = rclcpp::Duration::from_seconds(10.0);
 
+  /**
+   * @brief Callback for gripper position updates.
+   * @param msg Latest servo position message.
+   */
   void gripper_position_callback(const ServoPosition::SharedPtr msg)
   {
     latest_gripper_position_.store(msg->angle);
   }
 
+  /**
+   * @brief Handles service requests to toggle the gripper.
+   * @param request Service request (true=open, false=close).
+   * @param response Service response.
+   */
   void handle_gripper_request(
     const std::shared_ptr<SetBool::Request> request,
     std::shared_ptr<SetBool::Response> response)
@@ -80,7 +106,10 @@ private:
       100ms,
       std::bind(&GripperControllerNode::check_gripper_progress, this));
   }
-
+  
+  /**
+   * @brief Periodically checks if the gripper has reached the target position.
+   */
   void check_gripper_progress()
   {
     double actual_pos = latest_gripper_position_.load();
@@ -98,6 +127,9 @@ private:
   }
 };
 
+/**
+ * @brief Main entry point for the gripper controller node.
+ */
 int main(int argc, char ** argv)
 {
   rclcpp::init(argc, argv);
