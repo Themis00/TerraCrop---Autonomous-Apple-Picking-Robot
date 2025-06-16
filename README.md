@@ -12,7 +12,7 @@ Kind regards,
 Efthymios, Harm, Nicodemus, Teun
 
 ## Launch complete functionality
-In order to run the whole robot operation (all the packages needed), launch the task_launcher package using the following command:
+In order to run the whole robot operation (after mapping), launch the task_launcher package that runs the packages needed, using the following command:
 ```bash
 ros2 launch task_launcher task_launch.py
 ```
