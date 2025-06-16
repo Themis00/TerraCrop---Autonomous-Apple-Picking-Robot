@@ -3,6 +3,7 @@
 Welcome to the gitlab repository of group 17 for the course RO47007: Multidisciplinary Project.
 This page contains all the software for our robotic solution; TerraCrop.
 This README file aims to provide the user with the tools required to run the software we developed for this course.
+
 The solution provides localization & mapping, autonomous navigation and obstacle avoidance (both static and dynamic),
  2D apple detection, estimation of 3D apple location, manipulator control for apple pick-and-place, and a GUI for monitoring the start 
  and the end of the operation and displaying information to the user.
