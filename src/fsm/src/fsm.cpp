@@ -44,6 +44,7 @@ public:
     NAVIGATING,
     SCAN_TREE,
     FINE_NAVIGATION,
+    OPEN_GRIPPER,
     ARM_MANIPULATION_TREE,
     GRASP_APPLE,
     HOME_ARM_1,
@@ -280,13 +281,25 @@ private:
             double goal_y = target_apple_point_.y - offset * std::sin(rotated_yaw);
 
             send_goal(goal_x, goal_y, q_rotated.z(), q_rotated.w(), [this]() {
-              state_ = State::ARM_MANIPULATION_TREE;
+              state_ = State::OPEN_GRIPPER;
             });
             waiting_on_nav_ = true;
           } else {
             publish_debug("All trees processed. Going to REST.");
             state_ = State::REST;
           }
+        }
+        break;
+      }
+
+      case State::OPEN_GRIPPER: {
+        publish_debug("State: RELEASE_APPLE");
+        if (!waiting_on_gripper_) {
+          waiting_on_gripper_ = true;
+          trigger_gripper(false, [this]() {
+            waiting_on_gripper_ = false;
+            state_ = State::ARM_MANIPULATION_TREE;
+          });
         }
         break;
       }
@@ -333,7 +346,7 @@ private:
       case State::GOTO_BASKET: {
         publish_debug("State: GOTO_BASKET");
         if (!waiting_on_nav_) {
-          const double offset = 0.3; 
+          const double offset = 0.2; 
 
                     // Tree's original orientation
           tf2::Quaternion q_original(0, 0, basket_qz_, basket_qw_);
@@ -368,7 +381,7 @@ private:
         if (!waiting_on_arm_) {
           send_arm_goal(basket_x_, 
                         basket_y_, 
-                        0.4, 
+                        0.15, 
                         false, 
                         [this]() {state_ = State::RELEASE_APPLE;
                         });
@@ -394,7 +407,7 @@ private:
           send_arm_goal(target_apple_point_.x, 
                         target_apple_point_.y, 
                         target_apple_point_.z, 
-                        false, 
+                        true, 
                         [this]() {state_ = State::NAVIGATING;
                         });
         }
