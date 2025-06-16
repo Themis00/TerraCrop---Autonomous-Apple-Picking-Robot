@@ -8,7 +8,7 @@ import os
 
 def generate_launch_description():
     return LaunchDescription([
-        # FSM Node
+        
         Node(
             package='fsm',
             executable='fsm_node',
