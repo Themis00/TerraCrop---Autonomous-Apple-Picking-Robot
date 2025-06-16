@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+
+# Import necessary ROS 2 and Python libraries
 import rclpy
 from rclpy.node import Node
 from rclpy.callback_groups import ReentrantCallbackGroup
@@ -19,13 +21,19 @@ from datetime import datetime
 
 
 class AppleDetectionNode(Node):
+    """
+    ROS 2 node that uses a YOLO model to detect apples in camera images.
+    It responds to a service call by capturing one image frame, running YOLO,
+    detecting apples, and publishing the Region of Interest (ROI) of the best detection.
+    """
     def __init__(self):
         super().__init__('apple_detection_node')
 
-        # Bridge for converting ROS Image/CompressedImage ↔ OpenCV
+        # Bridge for converting between ROS Image messages and OpenCV images
         self.bridge = CvBridge()
 
-        # Read “image_transport” parameter (defaults to “raw”)
+        # Read the 'image_transport' parameter from the parameter server
+        # Options: 'raw' or 'compressed'; default is 'raw'
         transport = self.declare_parameter("image_transport", "raw").get_parameter_value().string_value
         self.use_compressed = (transport == "compressed")
         self.get_logger().info(
@@ -33,21 +41,21 @@ class AppleDetectionNode(Node):
             f"Will subscribe to {'compressed' if self.use_compressed else 'raw'} topic when requested."
         )
 
-        # We use the built-in “sensor_data” QoS so that it matches most camera publishers
+        # Use a built-in sensor data QoS preset that matches typical camera publishers
         self.sensor_qos = QoSPresetProfiles.SENSOR_DATA.value
 
-        # Publisher for bounding boxes (RegionOfInterest)
+        # Publisher for sending the bounding box coordinates (as a RegionOfInterest message)
         self.bbox_pub = self.create_publisher(
             RegionOfInterest,
             '/apple_detection/bbox_coords',
             10
         )
 
-        # Directory for saving snapshots (with or without a detected box)
+        # Create output directory for saving snapshots (for both detections and misses)
         self.out_dir = os.path.expanduser('~/apple_detections')
         os.makedirs(self.out_dir, exist_ok=True)
 
-        # Load the YOLO model (path given via parameter “model_path”)
+        # Load YOLO model for apple detection (model path provided via ROS parameter)
         model_path = self.declare_parameter(
             'model_path',
             os.path.join(os.path.dirname(__file__), 'weights', 'best.pt')
@@ -55,16 +63,14 @@ class AppleDetectionNode(Node):
         self.get_logger().info(f"Loading YOLO model from: {model_path}")
         self.model = YOLO(model_path)
 
-        # Placeholders for the one-shot image and a flag indicating reception
+        # Placeholder for storing the received image message
         self.latest_image_msg = None
-        self.image_received = False
+        self.image_received = False  # Flag to know when an image has arrived
 
-        # Create a single ReentrantCallbackGroup that will be used for both:
-        #   • handling the service callback
-        #   • handling the one-shot subscription callback
+        # Create a ReentrantCallbackGroup to allow callbacks to run in parallel threads
         self.cb_group = ReentrantCallbackGroup()
 
-        # Create the GetPoint service inside that callback group
+        # Declare the 'get_point' service, using the same callback group
         self.create_service(
             GetPoint,
             'get_point',
@@ -75,8 +81,8 @@ class AppleDetectionNode(Node):
 
     def _compressed_callback(self, msg: CompressedImage):
         """
-        Called exactly once when the first CompressedImage arrives
-        after we subscribe. It simply stores the message and sets the flag.
+        One-shot callback for receiving a compressed image.
+        Stores the message and sets the image_received flag.
         """
         if not self.image_received:
             self.get_logger().info("CompressedImage callback triggered (one-shot).")
@@ -86,8 +92,8 @@ class AppleDetectionNode(Node):
 
     def _raw_callback(self, msg: Image):
         """
-        Called exactly once when the first raw Image arrives
-        after we subscribe. It stores the message and sets the flag.
+        One-shot callback for receiving a raw image.
+        Stores the message and sets the image_received flag.
         """
         if not self.image_received:
             self.get_logger().info("Raw Image callback triggered (one-shot).")
@@ -97,20 +103,18 @@ class AppleDetectionNode(Node):
 
     def handle_get_point(self, request, response):
         """
-        Service handler (runs under the ReentrantCallbackGroup). When called:
-          1. Reset image_received flag
-          2. Dynamically create a one-shot subscription (under the same callback group)
-          3. Spin in a short loop (time.sleep) while waiting for exactly one image to arrive
-             (the ReentrantCallbackGroup + MultiThreadedExecutor allow that callback to run)
-          4. Destroy the subscription
-          5. If no image arrived within 5 seconds → respond success=False
-          6. Otherwise decode the image, run YOLO, publish ROI (if found), save snapshot,
-             and return success=True/False accordingly.
+        Service callback that waits for one image frame and processes it:
+        - Creates a temporary one-time image subscription
+        - Waits (max 5 seconds) for image reception
+        - If received, runs YOLO to detect apples
+        - Publishes the ROI of the best apple (if any)
+        - Saves an image snapshot and sets response.success accordingly
         """
-        # Reset flags
+        # Reset state before subscribing
         self.latest_image_msg = None
         self.image_received = False
 
+        # Set appropriate topic and callback based on transport type
         if self.use_compressed:
             topic = '/camera/color/image_raw/compressed'
             callback_fn = self._compressed_callback
@@ -122,7 +126,7 @@ class AppleDetectionNode(Node):
             msg_type = Image
             self.get_logger().info("Service call received: subscribing to raw topic.")
 
-        # Create a one-shot subscription under the same ReentrantCallbackGroup
+        # Create a temporary subscription to receive a single image
         sub = self.create_subscription(
             msg_type,
             topic,
@@ -134,25 +138,23 @@ class AppleDetectionNode(Node):
             f"One-shot subscription to '{topic}' created. Waiting up to 5 seconds for a frame..."
         )
 
-        # Wait up to 5 seconds for exactly one callback to fire
-        timeout_sec = 50.0
+        # Wait (max 50 seconds) for image to arrive (in parallel via ReentrantCallbackGroup)
+        timeout_sec = 50.0  
         start_time = time.time()
         while rclpy.ok() and not self.image_received and (time.time() - start_time) < timeout_sec:
-            # Sleep briefly—ReentrantCallbackGroup + MultiThreadedExecutor allow the subscription callback
-            # to run on another thread while this service callback is “sleeping.”
-            time.sleep(0.05)
+            time.sleep(0.05)  # Short sleep to allow other threads to run
 
-        # Immediately destroy that one-shot subscription
+        # Destroy the temporary one-shot subscription after timeout or image arrival
         self.destroy_subscription(sub)
         self.get_logger().info("One-shot subscription destroyed.")
 
-        # If no image arrived, respond success=False
+        # If no image was received, return failure
         if not self.image_received or self.latest_image_msg is None:
-            self.get_logger().warn("No image received within 5 seconds. Returning success=False.")
+            self.get_logger().warn("No image received within 50 seconds. Returning success=False.")
             response.success = False
             return response
 
-        # Decode the received ROS message into an OpenCV BGR image
+        # Try converting the received image to OpenCV format
         try:
             if self.use_compressed:
                 np_arr = np.frombuffer(self.latest_image_msg.data, np.uint8)
@@ -164,19 +166,20 @@ class AppleDetectionNode(Node):
             response.success = False
             return response
 
-        # Run YOLO on that single frame
+        # Run YOLO detection on the image
         img_copy = cv_img.copy()
-        results = self.model(img_copy)[0]
-        boxes = results.boxes.xyxy.cpu().numpy()
-        confs = results.boxes.conf.cpu().numpy()
-        clss = results.boxes.cls.cpu().numpy().astype(int)
+        results = self.model(img_copy)[0]  # Run inference and take the first result
+        boxes = results.boxes.xyxy.cpu().numpy()  # Bounding box coordinates
+        confs = results.boxes.conf.cpu().numpy()  # Confidence scores
+        clss = results.boxes.cls.cpu().numpy().astype(int)  # Class indices
 
-        best = None
+        best = None  # Placeholder for best detection
         for (x1, y1, x2, y2), conf, cls in zip(boxes, confs, clss):
-            # Only accept class 0 (apple) with confidence > 0.5
+            # Only consider class 0 (apple), with confidence > 0.5
             if cls != 0 or conf <= 0.5:
                 continue
 
+            # Clamp bounding box coordinates to image size
             x1i, y1i = max(0, int(x1)), max(0, int(y1))
             x2i = min(img_copy.shape[1] - 1, int(x2))
             y2i = min(img_copy.shape[0] - 1, int(y2))
@@ -187,24 +190,25 @@ class AppleDetectionNode(Node):
             if roi.size == 0:
                 continue
 
+            # Compute average color of the ROI
             mb, mg, mr = cv2.mean(roi)[:3]
-            # Simple red-dominance filter
-            # if not (mr > mg * 1.2 and mr > mb * 1.2 and mr > 100):
-            #     continue
-
             self.get_logger().info(f"Red={mr:.1f}, Green={mg:.1f}, Blue={mb:.1f}")
+
+            # Apply a simple color filter for red dominance (apple-like)
             if not (mr > mg * 1.05 and mr > mb * 1.05 and mr > 60):
                 continue
 
-
+            # Track the best (highest confidence) apple candidate
             if best is None or conf > best[0]:
                 best = (conf, x1i, y1i, x2i, y2i)
 
+        # If a valid detection was found, publish ROI and mark snapshot
         if best:
             _, x1i, y1i, x2i, y2i = best
             width = x2i - x1i
             height = y2i - y1i
 
+            # Create and publish a RegionOfInterest message
             roi_msg = RegionOfInterest()
             roi_msg.x_offset = x1i
             roi_msg.y_offset = y1i
@@ -215,15 +219,18 @@ class AppleDetectionNode(Node):
             self.get_logger().info(
                 f"Published bbox: x={x1i}, y={y1i}, w={width}, h={height}"
             )
+
+            # Draw rectangle on image for saved snapshot
             cv2.rectangle(img_copy, (x1i, y1i), (x2i, y2i), (0, 255, 0), 2)
             snapshot_label = "detected"
             response.success = True
         else:
+            # No valid detection found
             self.get_logger().info("No valid apple detected in that frame.")
             snapshot_label = "no_apple"
             response.success = False
 
-        # Save a snapshot (labeled “detected” or “no_apple”)
+        # Save snapshot with timestamp and label (detection vs no detection)
         filename = os.path.join(
             self.out_dir,
             f"{snapshot_label}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
@@ -235,15 +242,16 @@ class AppleDetectionNode(Node):
 
 
 def main(args=None):
+    # Initialize ROS 2 node
     rclpy.init(args=args)
     node = AppleDetectionNode()
 
-    # Use a MultiThreadedExecutor so the subscription callback (in cb_group) can run
-    # concurrently with the service callback (also in the same ReentrantCallbackGroup).
+    # Use MultiThreadedExecutor to allow callbacks in ReentrantCallbackGroup to run in parallel
     executor = MultiThreadedExecutor()
     executor.add_node(node)
     executor.spin()
 
+    # Cleanup on shutdown
     node.destroy_node()
     rclpy.shutdown()
 
