@@ -31,8 +31,6 @@ To run the GUI:
 ros2 run task_gui gui_node
 ```
 
-In the naive implementation, you can publish a string (`std_msgs/msg/String`) to the `/status` topic, and inspect how a text label will display it in the main window.
-
 
 ## Running the FSM
 
