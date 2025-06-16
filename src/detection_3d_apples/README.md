@@ -43,3 +43,6 @@ source install/setup.bash
 # Run with compressed image transport (recommended):
 ros2 run detection_3d_apples detection_node --ros-args -p image_transport:=compressed
 
+- Snapshot Logging: Saves each processed image (with or without detected apple) to `~/apple_detections/` with a timestamp.
+
+
