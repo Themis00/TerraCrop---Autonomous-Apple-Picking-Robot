@@ -1,8 +1,3 @@
-/**
- * @file arm_controller.cpp
- * @brief Implements the MoveArm action server for controlling the mirte master's arm movement.
- */
-
 #include <memory>
 #include <string>
 #include <thread>
@@ -21,6 +16,7 @@
 
 #include "ik_solver.hpp"
 
+// TF2 includes
 #include <tf2_ros/transform_listener.h>
 #include <tf2_ros/buffer.h>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
@@ -29,19 +25,12 @@
 using std::placeholders::_1;
 using std::placeholders::_2;
 
-/**
- * @class MoveArmServer
- * @brief ROS 2 action server to move the mirte master arm based on inverse kinematics and trajectory control.
- */
 class MoveArmServer : public rclcpp::Node
 {
 public:
     using MoveArm = fsm::action::MoveArm;
     using GoalHandle = rclcpp_action::ServerGoalHandle<MoveArm>;
 
-    /**
-     * @brief Constructor initializes ROS interfaces including publishers, subscribers, and TF listener.
-     */
     MoveArmServer() : Node("move_arm_server")
     {
         // Initialize TF2 buffer and listener using direct construction
@@ -53,7 +42,7 @@ public:
             RCLCPP_ERROR(this->get_logger(), "Failed to initialize TF2: %s", e.what());
             throw;
         }
-        // Initialize action server
+
         action_server_ = rclcpp_action::create_server<MoveArm>(
             this,
             "move_arm",
@@ -61,16 +50,13 @@ public:
             std::bind(&MoveArmServer::handle_cancel, this, _1),
             std::bind(&MoveArmServer::handle_accepted, this, _1));
 
-        // Initialize joint trajectory publisher
         joint_trajectory_pub_ = create_publisher<trajectory_msgs::msg::JointTrajectory>(
             "/mirte_master_arm_controller/joint_trajectory", 10);
 
-        // Initialize joint state subscriber
         joint_state_subscription_ = this->create_subscription<sensor_msgs::msg::JointState>(
             "/joint_states", 10,
             std::bind(&MoveArmServer::joint_state_callback, this, std::placeholders::_1));
 
-        // Declare target joints
         target_joints_ = {
             "shoulder_lift_joint",
             "elbow_joint",
@@ -94,12 +80,6 @@ private:
     std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
     std::shared_ptr<tf2_ros::TransformListener> tf_listener_;
 
-    /**
-     * @brief Handles incoming goal requests from the FSM.
-     * @param uuid Unique ID of the goal.
-     * @param goal Shared pointer to the goal message.
-     * @return GoalResponse indicating whether the goal is accepted or rejected.
-     */
     rclcpp_action::GoalResponse handle_goal(
         const rclcpp_action::GoalUUID &,
         std::shared_ptr<const MoveArm::Goal> goal)
@@ -108,40 +88,25 @@ private:
         return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
     }
 
-    /**
-     * @brief Handles cancel requests for active goals.
-     * @param goal_handle Handle of the goal to be canceled.
-     * @return CancelResponse indicating acceptance of the cancel request.
-     */
     rclcpp_action::CancelResponse handle_cancel(const std::shared_ptr<GoalHandle>)
     {
         RCLCPP_INFO(this->get_logger(), "Received cancel request.");
         return rclcpp_action::CancelResponse::ACCEPT;
     }
 
-    /**
-     * @brief Accepts a new goal and starts execution in a new thread.
-     * @param goal_handle Shared pointer to the goal handle.
-     */
     void handle_accepted(const std::shared_ptr<GoalHandle> goal_handle)
     {
         std::thread{std::bind(&MoveArmServer::execute, this, goal_handle)}.detach();
     }
 
-    /**
-     * @brief Executes the MoveArm goal by transforming coordinates, computing IK, and publishing trajectories.
-     * @param goal_handle Shared pointer to the active goal handle.
-     */
     void execute(const std::shared_ptr<GoalHandle> goal_handle)
     {
         auto result = std::make_shared<MoveArm::Result>();
 
-        // Reads coordinates from goal message.
         double x = goal_handle->get_goal()->x;
         double y = goal_handle->get_goal()->y;
         double z = goal_handle->get_goal()->z;
 
-        // If the "home" field is enabled, overwrite goal coordinates with predefined home position
         if (goal_handle->get_goal()->home == true){
             std::vector<double> reset = {0.0,0.8,-1.5,-0.8};
             send_joint_trajectory(reset);
@@ -184,7 +149,7 @@ private:
 
             RCLCPP_INFO(this->get_logger(), "Transform is available, performing transformation...");
             
-            // Perform the transform from map frame to base_link frame
+            // Perform the transform
             base_link_point = tf_buffer_->transform(map_point, "base_link", tf2::durationFromSec(1.0));
             x = base_link_point.point.x;
             y = base_link_point.point.y;
@@ -205,7 +170,6 @@ private:
             return;
         }
 
-        // Initialize inverse kinematics solver (see ik_solver.cpp) and calculate joint angles.
         IkSolver ik_solver;
         std::vector<double> target_joint_angles = ik_solver.calculateAngles(x, y, z);
 
@@ -224,7 +188,6 @@ private:
         RCLCPP_INFO(this->get_logger(), "Executing arm movement...");
         send_joint_trajectory(target_joint_angles);
 
-        // While loop to check is goal position is reached
         while (rclcpp::ok()) {
             if (goal_handle->is_canceling()) {
                 result->success = false;
@@ -268,10 +231,6 @@ private:
         RCLCPP_INFO(this->get_logger(), "Arm movement failed.");
     }
 
-    /**
-     * @brief Publishes a trajectory message with specified joint angles and a set time in which to complete the trajectory.
-     * @param joint_angles Desired joint angles for the trajectory.
-     */
     void send_joint_trajectory(const std::vector<double> &joint_angles)
     {
         trajectory_msgs::msg::JointTrajectory joint_trajectory_msg;
@@ -287,10 +246,6 @@ private:
         joint_trajectory_pub_->publish(joint_trajectory_msg);
     }
 
-    /**
-     * @brief Updates the current joint state from incoming sensor data.
-     * @param msg JointState message containing names and positions.
-     */
     void joint_state_callback(const sensor_msgs::msg::JointState::SharedPtr msg)
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -303,10 +258,6 @@ private:
         }
     }
 
-    /**
-     * @brief Retrieves a thread-safe copy of the current joint positions.
-     * @return Map of joint names to their current positions.
-     */
     std::unordered_map<std::string, double> get_current_joint_positions()
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -314,12 +265,6 @@ private:
     }
 };
 
-/**
- * @brief Main function initializes and spins the MoveArmServer node.
- * @param argc Argument count.
- * @param argv Argument vector.
- * @return Exit status.
- */
 int main(int argc, char **argv)
 {
     rclcpp::init(argc, argv);

@@ -29,6 +29,8 @@ public:
 
         loadIntrinsicsFromYAML();
 
+        // Subscribers - Publishers
+
         bbox_sub_ = this->create_subscription<sensor_msgs::msg::RegionOfInterest>(
             "/apple_detection/bbox_coords", 10,
             std::bind(&PointLocator::bboxCallback, this, _1));
@@ -61,12 +63,14 @@ private:
     bool got_depth_ = false;
     bool wait_for_depth_ = false;
 
+    // Camera Intrinsic Parameters
     float fx_d_, fy_d_, cx_d_, cy_d_;
     float fx_c_, fy_c_, cx_c_, cy_c_;
 
     tf2_ros::Buffer tf_buffer_;
     tf2_ros::TransformListener tf_listener_;
 
+    // Load camera intrinsics from yaml
     void loadIntrinsicsFromYAML() {
         std::string package_share = ament_index_cpp::get_package_share_directory("proj_pts_location");
         std::string config_path = package_share + "/camera_intrinsics.yaml";
@@ -96,6 +100,7 @@ private:
         }
     }
 
+    // Receive bounding boxes
     void bboxCallback(const sensor_msgs::msg::RegionOfInterest::SharedPtr msg) {
         std::lock_guard<std::mutex> lock(mutex_);
         latest_bbox_ = *msg;
@@ -105,6 +110,7 @@ private:
                     latest_bbox_.x_offset, latest_bbox_.y_offset, latest_bbox_.width, latest_bbox_.height);
     }
 
+    // Receive depth camera image
     void depthCallback(const sensor_msgs::msg::Image::ConstSharedPtr& msg) {
         std::lock_guard<std::mutex> lock(mutex_);
 
@@ -130,6 +136,7 @@ private:
         }
     }
 
+    // Function to compute the 3D location
     void compute3DPoint(const rclcpp::Time& depth_stamp) {
         if (!(got_depth_info_ && got_color_info_ && got_depth_ && got_bbox_)) return;
 
@@ -143,6 +150,7 @@ private:
             return;
         }
 
+        // ROI Region
         int u_center = latest_bbox_.x_offset + latest_bbox_.width / 2;
         int v_center = latest_bbox_.y_offset + latest_bbox_.height / 2;
 
@@ -162,17 +170,21 @@ private:
                 float Z = depth_image_.at<float>(v, u);
                 if (!std::isfinite(Z) || Z <= 0.0f || Z >= 20.0) continue;
 
+                // Back-projetion in depth camera optical frame
                 float X_d = (u - cx_d_) * Z / fx_d_;
                 float Y_d = (v - cy_d_) * Z / fy_d_;
 
+                // Transform to color camera optical frame
                 tf2::Vector3 pt_d(X_d, Y_d, Z);
                 tf2::Transform tf;
                 tf2::fromMsg(transform.transform, tf);
                 tf2::Vector3 pt_c = tf * pt_d;
 
+                // Project to color image
                 float u_c = fx_c_ * pt_c.x() / pt_c.z() + cx_c_;
                 float v_c = fy_c_ * pt_c.y() / pt_c.z() + cy_c_;
 
+                // Check if point in ROI
                 if (u_c < x_min || u_c >= x_max || v_c < y_min || v_c >= y_max)
                     continue;
 
@@ -197,6 +209,7 @@ private:
             
             geometry_msgs::msg::PointStamped point_msg_map;
             
+            // Transform to map frame
             if (tf_buffer_.canTransform("map",
                                         point_msg_color_cam.header.frame_id,
                                         point_msg_color_cam.header.stamp,
@@ -214,6 +227,7 @@ private:
 
             point_pub_->publish(point_msg_map.point);
 
+            // Publish rviz marker
             visualization_msgs::msg::Marker marker;
             marker.header.frame_id = "map";
             marker.ns = "points";

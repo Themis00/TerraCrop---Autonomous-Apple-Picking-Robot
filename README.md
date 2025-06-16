@@ -13,20 +13,15 @@ Efthymios, Harm, Nicodemus, Teun
 
 ## Launching the Interface
 
-Until now, we have a very basic and naive implementation of the GUI node (`task_gui`). It will handle the whole interface with the farmer, and start/stop the operation of the robot by publishing to the respective topics.
+The GUI node allows the user to start and stop the robot operation, and displays useful information.
 
-To run the interface, use the command:
-
+To run the GUI:
 ```bash
 ros2 run task_gui gui_node
 ```
 
 In the naive implementation, you can publish a string (`std_msgs/msg/String`) to the `/status` topic, and inspect how a text label will display it in the main window.
 
-## Launching the Light Interface
-```bash
-ros2 run task_gui_no_cam gui_node_no_cam
-```
 
 ## Running the FSM
 
@@ -82,16 +77,12 @@ ros2 run detection_3d_apples detection_node
 
 ## Running the 3D apple locator
 
-The `proj_pts_location` package includes the node that implements the computation of the 3D location of an apple (expressed in the map frame), given its 2D detection (bounding box).
-
-It subscribes to the `/apple_detection/bbox_coords` topic, published by the `detection_node`, to the raw image of the depth camera, and to the information of the color and depth camera, and using a combination of intrinsic and extrinsic transformations it computes the 3D coordinates as the mean of the respective coordinates of the points closest to the center of the 2D detection.
-
-It publishes the location through the `/point_3D` topic.
+The 3D apple locator package estimates the 3D location of the apple, given a 2D bounding box and the corresponding depth image.
 
 To run the node separately, use the following command:
 
 ```bash
-ros2 ros2 run proj_pts_location point_locator --ros-args -p image_transport:=compressedDepth
+ros2 run proj_pts_location point_locator --ros-args -p image_transport:=compressedDepth
 ```
 
 The argument specifies that the node needs the compressed version of the depth image.
