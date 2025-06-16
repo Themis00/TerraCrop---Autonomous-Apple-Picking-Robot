@@ -41,5 +41,5 @@ To build and run this workspace (after downloading) with ROS 2 Humble, follow th
 ## Launch main functionality
 In order to run the whole robot operation (after mapping), launch the task_launcher package that runs the packages needed, using the following command:
 ```bash
-ros2 launch task_launcher task_launch.py
+ros2 launch task_launcher task_launch.launch.py
 ```
