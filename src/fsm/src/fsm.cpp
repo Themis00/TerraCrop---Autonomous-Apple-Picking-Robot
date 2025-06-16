@@ -20,6 +20,7 @@
 
 using namespace std::chrono_literals;
 
+/// @brief Structure to hold tree pose information (name, position, orientation)
 struct TreePose {
   std::string name;
   double x;
@@ -28,6 +29,7 @@ struct TreePose {
   double qw;
 };
 
+/// @brief Main FSM node class implementing the finite state machine for apple picking
 class FSM : public rclcpp::Node
 {
 public:
@@ -38,8 +40,8 @@ public:
   using MoveArm = fsm::action::MoveArm;
   using ArmGoalHandle = rclcpp_action::ClientGoalHandle<MoveArm>;
 
+  /// @brief Enum representing all possible FSM states
   enum class State {
-    // CONNECTING,
     REST,
     NAVIGATING,
     SCAN_TREE,
@@ -54,6 +56,7 @@ public:
     HOME_ARM_2
   };
 
+  /// @brief Main FSM node class implementing the finite state machine for apple picking
   FSM() : Node("fsm_node"), state_(State::REST)
   {
     std::vector<double> default_vec;
@@ -110,28 +113,10 @@ private:
 
   geometry_msgs::msg::Point target_apple_point_;
 
+  /// @brief Main FSM loop, called periodically by timer. Handles state transitions and actions.
   void loop()
   {
     switch (state_) {
-      // case State::CONNECTING: {
-      //   publish_debug("State: CONNECTING");
-
-      //   // Check both action servers
-      //   bool nav_ready = client_->wait_for_action_server(2s);
-      //   bool arm_ready = arm_client_->wait_for_action_server(2s);
-
-      //   if (nav_ready && arm_ready) {
-      //     publish_debug("Connected to action servers.");
-      //     state_ = State::REST;
-      //   } else if (++retry_count_ >= max_retries_) {
-      //     publish_debug("Failed to connect to one or more action servers. Moving to REST.");
-      //     state_ = State::REST;
-      //   } else {
-      //     publish_debug("Waiting for action servers...");
-      //   }
-      //   break;
-      // }
-
       case State::REST: {
         publish_debug("State: REST");
           // 1. Cancel any ongoing navigation goals
@@ -416,7 +401,12 @@ private:
     }
   }
 
-
+  /// @brief Sends a goal to the arm action server.
+  /// @param x Target x position
+  /// @param y Target y position
+  /// @param z Target z position
+  /// @param home Whether to send the arm to the home position
+  /// @param on_success Callback to execute on successful arm movement
   void send_goal(double x, double y, double qz, double qw, std::function<void()> on_success)
   {
     if (!client_->wait_for_action_server(2s)) {
@@ -505,6 +495,7 @@ private:
     waiting_on_arm_ = true;
   }
 
+  /// @brief Loads tree and basket goals from ROS parameters.
   void load_goals()
   {
     const std::vector<std::string> tree_names = {"tree_pose1", "tree_pose2", "tree_pose3"};
@@ -545,6 +536,9 @@ private:
     }
   }
 
+  /// @brief Triggers the gripper to open or close via service call.
+  /// @param close True to close, false to open
+  /// @param on_done Callback to execute after gripper action
   void trigger_gripper(bool close, std::function<void()> on_done)
   {
     if (!gripper_client_->wait_for_service(1s)) {
@@ -573,6 +567,9 @@ private:
     );
   }
 
+  /// @brief Handles external service requests to change FSM state.
+  /// @param request The service request containing the desired state
+  /// @param response The service response indicating success/failure
   void handle_send_state(const std::shared_ptr<fsm::srv::SendState::Request> request,
                         std::shared_ptr<fsm::srv::SendState::Response> response) {
     std::string input = request->command;
@@ -607,6 +604,7 @@ private:
 
 };
 
+/// @brief Main entry point for the FSM node.
 int main(int argc, char **argv) {
   rclcpp::init(argc, argv);
   rclcpp::spin(std::make_shared<FSM>());

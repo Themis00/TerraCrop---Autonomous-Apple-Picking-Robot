@@ -10,23 +10,36 @@ Forked from `https://github.com/kas-lab/mirte_navigation/tree/physical_robot` as
 ## Pre-deployment activities
 Before starting the navigation package, a map first needs to be created for AMCL to work. The static map will also be used for the global costmap. There is also remapping required for this package to work, hence the yaml which is loaded in the command below.
 
-`ros2 launch slam_toolbox online_sync_launch.py slam_params_file:=$(ros2 pkg prefix mirte_navigation)/share/mirte_navigation/params/slam_config.yaml`
+```sh
+ros2 launch slam_toolbox online_sync_launch.py slam_params_file:=$(ros2 pkg prefix mirte_navigation)/share/mirte_navigation/params/slam_config.yaml
+```
 
 To drive around for SLAM, use the teleop package.
 
-`ros2 launch mirte_teleop teleop_key.launch.py`
+```sh
+ros2 launch mirte_teleop teleop_key.launch.py
+```
 
 Once done mapping, you can either use the command below or add the slam_toobox panel in Rviz and use the GUI to save map.
 
-`ros2 run nav2_map_server map_saver_cli -f map`
+```sh
+ros2 run nav2_map_server map_saver_cli -f map
+```
 
 Place the map in the maps folder and ensure that the .pgm file name matches the name within the accompanying yaml.
 
 ## Deployment
 
+**Build the package** (from the workspace root):
+
+ ```sh
+ colcon build --packages-select mirte_navigation
+```
 To run the navigation, 
 
-`ros2 launch mirte_navigation robot_navigation.launch.py`
+```sh 
+ros2 launch mirte_navigation robot_navigation.launch.py
+```
 
 ## Notes:
 AMCL requires odom, map and inital pose, if one of the 3 is not there, it will not localise. Sometimes manually setting the initial pose 2D in Rviz can help.
@@ -35,7 +48,8 @@ ros2 run nav2_map_server map_saver_cli -f map
 ```
 To manually send goal poses through the action server, use the command below. It can also be published to the topic `/goal_pose`, however, actions is the most suitable.
 
-`ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose '{
+```sh
+ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose '{
   pose: {
     header: {
       frame_id: "map"
@@ -45,10 +59,11 @@ To manually send goal poses through the action server, use the command below. It
       orientation: {x: 0.0, y: 0.0, z: 0.0, w: 1.0}
     }
   }
-}' --feedback`
+}' --feedback
+```
 
 ## References
 
-- [Mirte Navigation (original repository)](https://github.com/kas-lab/mirte_navigation/tree/physical_robot)
+- [Mirte Navigation (Original Repository)](https://github.com/kas-lab/mirte_navigation/tree/physical_robot)
 - [ROS 2 Navigation (Nav2) Documentation](https://docs.nav2.org//)
 - [SLAM Toolbox](https://github.com/SteveMacenski/slam_toolbox)
