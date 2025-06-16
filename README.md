@@ -24,7 +24,7 @@ To build and run this workspace (after downloading) with ROS 2 Humble, follow th
    ```bash
    source /opt/ros/humble/setup.bash
    ```
-2. Navigate to the workspace root directory:
+2. Navigate to the workspace root directory. For example:
     ```bash
    cd ~/group17
    ```
