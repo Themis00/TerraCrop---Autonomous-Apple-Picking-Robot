@@ -35,16 +35,16 @@ def generate_launch_description():
         ),
 
         Node(
-            package='ik_solver',
-            executable='ik_solver',
-            name='ik_solver',
+            package='arm_controller',
+            executable='arm_controller_node',
+            name='arm_controller_node',
             output='screen'
         ),
 
         Node(
-            package='sinple_arn_pkg',
-            executable='simple_arm_node',
-            name='simple_arm_node',
+            package='gripper_controller',
+            executable='gripper_controller_node',
+            name='gripper_controller_node',
             output='screen'
         ),
 
