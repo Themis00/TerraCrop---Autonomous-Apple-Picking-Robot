@@ -36,3 +36,13 @@
 ## Camera Intrinsics Configuration
 
 The camera intrinsics of MIRTE Master robot are saved in `camera_intrinsics.yaml`.
+
+## Launching the node
+
+To run the node separately, use the following command:
+
+```bash
+ros2 run proj_pts_location point_locator --ros-args -p image_transport:=compressedDepth
+```
+
+The argument specifies that the node needs the compressed version of the depth image.
