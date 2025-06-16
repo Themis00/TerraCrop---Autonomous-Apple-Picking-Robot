@@ -14,9 +14,10 @@ public:
   std::vector<double> calculateAngles(double x, double y, double z);
 
 private:
-  void getJointAngles(const double x, const double y, const double z,
-                      double &shoulder_pan_angle, double &shoulder_lift_angle,
-                      double &elbow_angle, double &wrist_angle);
+  void getJointAngles(
+    const double x, const double y, const double z,
+    double &shoulder_pan_angle, double &shoulder_lift_angle,
+    double &elbow_angle, double &wrist_angle);
 
   KDL::Tree tree_;
   KDL::Chain chain_;
