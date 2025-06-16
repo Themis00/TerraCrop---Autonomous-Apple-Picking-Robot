@@ -39,11 +39,11 @@ The FSM cycles through the following states:
 ## Key Topics, Actions, and Services
 
 - **Actions**:
-  - `navigate_to_pose` ([`nav2_msgs::action::NavigateToPose`](https://github.com/ros-planning/navigation2))
+  - `navigate_to_pose` (`nav2_msgs::action::NavigateToPose`)
   - `move_arm` ([`fsm::action::MoveArm`](action/MoveArm.action))
 - **Services**:
   - `get_point` ([`fsm::srv::GetPoint`](srv/GetPoint.srv))
-  - `toggle_gripper` ([`std_srvs::srv::SetBool`]
+  - `toggle_gripper` (`std_srvs::srv::SetBool`)
   - `send_state` ([`fsm::srv::SendState`](srv/SendState.srv))
 - **Topics**:
   - `/point3d` (`geometry_msgs/msg/Point`): Receives detected apple positions.
@@ -67,7 +67,7 @@ These are defined in the `fsm_params.yaml' in the form of (x,y) and quaternions 
 ```sh
 ros2 run fsm fsm_node --ros-args --params-file $(ros2 pkg prefix fsm)/share/fsm/config/fsm_params.yaml
 ```
-**Trigger start** or anyt other state manually
+**Trigger start** or any other state manually
 ```sh
 ros2 service call /send_state fsm/srv/SendState "{command: 'NAVIGATING'}"
 ```
