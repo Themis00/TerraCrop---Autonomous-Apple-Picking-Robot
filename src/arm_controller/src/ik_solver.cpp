@@ -7,7 +7,7 @@
 IkSolver::IkSolver() : Node("ik_solver")
 {
   // Get the package share directory for "arm_controller" using ament_index_cpp
-  std::string arm_xacro_path = ament_index_cpp::get_package_share_directory("arm_controller") + "/../../../config/arm.xacro";
+  std::string urdf_file = ament_index_cpp::get_package_share_directory("arm_controller") + "/../../../config/arm.xacro";
   std::string urdf_output_file = "/tmp/mirte_master.urdf";
 
   // Use system call to convert .xacro to .urdf
