@@ -43,3 +43,5 @@ In order to run the whole robot operation (after mapping), launch the task_launc
 ```bash
 ros2 launch task_launcher task_launch.launch.py
 ```
+
+Additional descriptions on the individual packages can be found in their individual package.
