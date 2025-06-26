@@ -40,25 +40,32 @@
             </geometry>
         </collision>
     </link>
-    <joint
-        name="shoulder_pan_joint"
-        type="revolute">
-        <origin
-            xyz="0 -0.079274 0.06"
-            rpy="1.5708 0 3.1416" />
-        <parent
-            link="frame_link" />
-        <child
-            link="shoulder_pan" />
-        <axis
-            xyz="0 1 0" />
+
+    <link name="shoulder_link"/>
+    <joint name="shoulder_base_joint" type="fixed">
+        <origin xyz="0 -0.079274 0.06" rpy="0.0 0.0 ${radians(-90)}"/>
+        <parent link="frame_link"/>
+        <child link="shoulder_link"/>
+    </joint>
+
+    <link name="shoulder_nudge_link"/>
+    <joint name="shoulder_nudge_joint" type="fixed">
+        <origin rpy="0.0 0.0 ${radians(90)}"/>
+        <parent link="shoulder_link"/>
+        <child link="shoulder_nudge_link"/>
+    </joint>
+    <joint name="shoulder_pan_joint" type="revolute">
+        <origin rpy="${pi/2} 0 ${pi}" />
+        <parent link="shoulder_nudge_link"/>
+        <child link="shoulder_pan"/>
+        <axis xyz="0 1 0"/>
         <limit
             lower="${pi/-2}"
             upper="${pi/2}"
             effort="2.0"
-            velocity="2.0"
-        />
+            velocity="2.0"/>
     </joint>
+
     <link
         name="shoulder_lift">
         <inertial>
@@ -610,7 +617,7 @@
   <joint name="gripper_to_center" type="fixed">
     <parent link="gripper"/>
     <child link="gripper_center"/>
-    <origin xyz="0.1 0 0.005 " rpy="0 0 0"/> <!-- The position of gripper_center is already defined -->
+    <origin xyz="0.07 0 ${0.005*2}" rpy="${-pi/2} 0 0"/> <!-- The position of gripper_center is already defined -->
   </joint>
 
 
