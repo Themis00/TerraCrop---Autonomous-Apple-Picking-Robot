@@ -106,15 +106,7 @@ private:
         double x = goal_handle->get_goal()->x;
         double y = goal_handle->get_goal()->y;
         double z = goal_handle->get_goal()->z;
-
-        if (goal_handle->get_goal()->home == true){
-            std::vector<double> reset = {0.0,0.8,-1.5,-0.8};
-            send_joint_trajectory(reset);
-            result->success = true;
-            result->message = "Homing.";
-            goal_handle->succeed(result);
-            return;
-        }
+        bool home = goal_handle->get_goal()->home;
 
         geometry_msgs::msg::PointStamped map_point;
         map_point.header.frame_id = "map";
@@ -170,12 +162,22 @@ private:
             return;
         }
 
-        IkSolver ik_solver;
-        std::vector<double> target_joint_angles = ik_solver.calculateAngles(x, y, z);
+        std::vector<double> target_joint_angles;
 
-        RCLCPP_INFO(this->get_logger(), "Calculated joint angles: %.2f, %.2f, %.2f, %.2f",
-                    target_joint_angles[0], target_joint_angles[1],
-                    target_joint_angles[2], target_joint_angles[3]);
+        if (home == true){
+            target_joint_angles = {0.0,0.8,-1.5,-0.8};
+            RCLCPP_INFO(this->get_logger(), "Moving arm to home position: %.2f, %.2f, %.2f, %.2f",
+                        target_joint_angles[0], target_joint_angles[1],
+                        target_joint_angles[2], target_joint_angles[3]);
+        }
+        else{
+            IkSolver ik_solver;
+            target_joint_angles = ik_solver.calculateAngles(x, y, z);
+
+            RCLCPP_INFO(this->get_logger(), "Calculated joint angles: %.2f, %.2f, %.2f, %.2f",
+                        target_joint_angles[0], target_joint_angles[1],
+                        target_joint_angles[2], target_joint_angles[3]);
+        }
 
         feedback_ = std::make_shared<MoveArm::Feedback>();
         feedback_->status = "Goal joint angles: " +
