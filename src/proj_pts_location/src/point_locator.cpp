@@ -140,15 +140,15 @@ private:
     void compute3DPoint(const rclcpp::Time& depth_stamp) {
         if (!(got_depth_info_ && got_color_info_ && got_depth_ && got_bbox_)) return;
 
-        geometry_msgs::msg::TransformStamped transform;
-        try {
-            transform = tf_buffer_.lookupTransform("camera_rgb_optical_frame",
-                                                   "camera_depth_optical_frame",
-                                                   tf2::TimePointZero);
-        } catch (tf2::TransformException &ex) {
-            RCLCPP_WARN(get_logger(), "Transform lookup failed: %s", ex.what());
-            return;
-        }
+        //geometry_msgs::msg::TransformStamped transform;
+        //try {
+        //    transform = tf_buffer_.lookupTransform("camera_rgb_optical_frame",
+        //                                           "camera_depth_optical_frame",
+        //                                           tf2::TimePointZero);
+        //} catch (tf2::TransformException &ex) {
+        //    RCLCPP_WARN(get_logger(), "Transform lookup failed: %s", ex.what());
+        //    return;
+        //}
 
         // ROI Region
         int u_center = latest_bbox_.x_offset + latest_bbox_.width / 2;
@@ -175,10 +175,11 @@ private:
                 float Y_d = (v - cy_d_) * Z / fy_d_;
 
                 // Transform to color camera optical frame
-                tf2::Vector3 pt_d(X_d, Y_d, Z);
-                tf2::Transform tf;
-                tf2::fromMsg(transform.transform, tf);
-                tf2::Vector3 pt_c = tf * pt_d;
+                //tf2::Vector3 pt_d(X_d, Y_d, Z);
+                //tf2::Transform tf;
+                //tf2::fromMsg(transform.transform, tf);
+                //tf2::Vector3 pt_c = tf * pt_d;
+                tf2::Vector3 pt_c(X_d, Y_d, Z);
 
                 // Project to color image
                 float u_c = fx_c_ * pt_c.x() / pt_c.z() + cx_c_;
@@ -196,12 +197,12 @@ private:
         }
 
         if (count > 0) {
-            float avg_x = (sum_x / count) + 0.04;
+            float avg_x = (sum_x / count);
             float avg_y = sum_y / count;
-            float avg_z = (sum_z / count) - 0.02;
+            float avg_z = (sum_z / count);
 
             geometry_msgs::msg::PointStamped point_msg_color_cam;
-            point_msg_color_cam.header.frame_id = "camera_rgb_optical_frame";  
+            point_msg_color_cam.header.frame_id = "camera_color_optical_frame";  
             point_msg_color_cam.header.stamp = depth_stamp;
             point_msg_color_cam.point.x = avg_x;
             point_msg_color_cam.point.y = avg_y;
