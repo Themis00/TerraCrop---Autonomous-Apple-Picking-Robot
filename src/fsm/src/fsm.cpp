@@ -411,7 +411,7 @@ private:
               target_apple_point_.x,
               target_apple_point_.y,
               target_apple_point_.z,
-              false,
+              true,
               [this]() {
                 state_ = State::NAVIGATING;
               });
