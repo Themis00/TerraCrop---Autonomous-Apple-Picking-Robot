@@ -165,6 +165,8 @@ private:
         float sum_x = 0, sum_y = 0, sum_z = 0;
         int count = 0;
 
+        RCLCPP_INFO(get_logger(), "Start selecting points");
+
         for (int v = 0; v < depth_image_.rows; ++v) {
             for (int u = 0; u < depth_image_.cols; ++u) {
                 float Z = depth_image_.at<float>(v, u);
@@ -197,6 +199,7 @@ private:
         }
 
         if (count > 0) {
+            RCLCPP_INFO(get_logger(), "Computing 3d location");
             float avg_x = (sum_x / count);
             float avg_y = sum_y / count;
             float avg_z = (sum_z / count);
@@ -211,6 +214,7 @@ private:
             geometry_msgs::msg::PointStamped point_msg_map;
             
             // Transform to map frame
+            RCLCPP_INFO(get_logger(), "Transforming point to map frame");
             if (tf_buffer_.canTransform("map",
                                         point_msg_color_cam.header.frame_id,
                                         point_msg_color_cam.header.stamp,

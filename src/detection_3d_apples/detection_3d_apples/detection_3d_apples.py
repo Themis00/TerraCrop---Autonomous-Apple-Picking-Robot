@@ -206,13 +206,13 @@ class AppleDetectionNode(Node):
             self.get_logger().info(f"L: {L.mean():.2f}, B: {B.mean():.2f}, A: {A.mean():.2f}")
             # A channel encodes green–red (128 is neutral). Higher → redder.
             # Use a mask to find pixels that are strongly red
-            red_mask = A > 130  # You can tune this threshold
+            red_mask = A > 120  # You can tune this threshold
 
             # Compute ratio of red pixels to total ROI pixels
             red_ratio = np.count_nonzero(red_mask) / red_mask.size
 
             self.get_logger().info(f"Red pixel ratio (LAB A>145): {red_ratio:.2f}")
-            if red_ratio < 0.3:  # Require at least 30% red pixels
+            if red_ratio < 0.5:  # Require at least 30% red pixels
                 self.get_logger().info("Not enough red pixels in the ROI, skipping this box.")
                 continue
 

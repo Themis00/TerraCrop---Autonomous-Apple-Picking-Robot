@@ -61,7 +61,7 @@ private:
     std::shared_ptr<SetBool::Response> response)
   {
     double open = 0.0;
-    double close = -0.3;
+    double close = -0.2;
     target_position_ = request->data ? open : close;
 
     // Send the command
