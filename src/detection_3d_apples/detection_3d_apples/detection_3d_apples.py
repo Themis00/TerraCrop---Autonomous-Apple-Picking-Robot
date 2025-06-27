@@ -172,32 +172,53 @@ class AppleDetectionNode(Node):
         clss = results.boxes.cls.cpu().numpy().astype(int)
 
         best = None
+        self.get_logger().info(f"Detected {len(boxes)} boxes in the image.")
         for (x1, y1, x2, y2), conf, cls in zip(boxes, confs, clss):
             # Only accept class 0 (apple) with confidence > 0.5
             if cls != 0 or conf <= 0.5:
+                self.get_logger().info(f"Skipping box with class {cls} and confidence {conf:.2f}.")
                 continue
 
             x1i, y1i = max(0, int(x1)), max(0, int(y1))
             x2i = min(img_copy.shape[1] - 1, int(x2))
             y2i = min(img_copy.shape[0] - 1, int(y2))
             if x2i <= x1i or y2i <= y1i:
+                self.get_logger().info("Invalid box dimensions, skipping this box.")
                 continue
 
             roi = img_copy[y1i:y2i, x1i:x2i]
             if roi.size == 0:
+                self.get_logger().info("Empty ROI detected, skipping this box.")
                 continue
 
-            mb, mg, mr = cv2.mean(roi)[:3]
-            # Simple red-dominance filter
+            # mb, mg, mr = cv2.mean(roi)[:3]
+            # # Simple red-dominance filter
             # if not (mr > mg * 1.2 and mr > mb * 1.2 and mr > 100):
             #     continue
 
-            self.get_logger().info(f"Red={mr:.1f}, Green={mg:.1f}, Blue={mb:.1f}")
-            if not (mr > mg * 1.05 and mr > mb * 1.05 and mr > 60):
+            # self.get_logger().info(f"Red={mr:.1f}, Green={mg:.1f}, Blue={mb:.1f}")
+            # if not (mr > mg * 1.05 and mr > mb * 1.05 and mr > 60):
+            #     continue
+
+            # Convert ROI to LAB color space
+            lab = cv2.cvtColor(roi, cv2.COLOR_BGR2Lab)
+            L, A, B = cv2.split(lab)
+            self.get_logger().info(f"L: {L.mean():.2f}, B: {B.mean():.2f}, A: {A.mean():.2f}")
+            # A channel encodes green–red (128 is neutral). Higher → redder.
+            # Use a mask to find pixels that are strongly red
+            red_mask = A > 130  # You can tune this threshold
+
+            # Compute ratio of red pixels to total ROI pixels
+            red_ratio = np.count_nonzero(red_mask) / red_mask.size
+
+            self.get_logger().info(f"Red pixel ratio (LAB A>145): {red_ratio:.2f}")
+            if red_ratio < 0.3:  # Require at least 30% red pixels
+                self.get_logger().info("Not enough red pixels in the ROI, skipping this box.")
                 continue
 
 
             if best is None or conf > best[0]:
+                self.get_logger().info(f"Found a better box with confidence {conf:.2f}.")
                 best = (conf, x1i, y1i, x2i, y2i)
 
         if best:
